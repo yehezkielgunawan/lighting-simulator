@@ -1,0 +1,43 @@
+{
+  "name": "lighting-simulator",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "model:rei": "node scripts/figure.mjs",
+    "test:figure": "node --test tests/figure.mjs",
+    "build": "rsbuild build && node scripts/precache.mjs",
+    "test:browser": "node tests/browser.mjs",
+    "test:offline": "node --test tests/offline.mjs",
+    "check": "biome check --write",
+    "dev": "rsbuild",
+    "format": "biome format --write",
+    "preview": "rsbuild preview",
+    "test": "rstest",
+    "test:watch": "rstest --watch"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^5.3.2",
+    "idb": "^8.0.4",
+    "lucide-preact": "^1.94.0",
+    "preact": "^11.3.0",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.5.15",
+    "@rsbuild/core": "^2.3.10",
+    "@rsbuild/plugin-preact": "^2.1.0",
+    "@rsbuild/plugin-tailwindcss": "^2.0.5",
+    "@rstest/adapter-rsbuild": "^0.12.6",
+    "@rstest/core": "^0.12.6",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/jest-dom": "^8.0.0",
+    "@types/node": "^26.6.11",
+    "@types/three": "^0.187.0",
+    "fake-indexeddb": "^6.2.9",
+    "happy-dom": "^20.14.6",
+    "playwright-core": "^1.66.1",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.0.2"
+  }
+}
