@@ -59,3 +59,32 @@ BASE_URL=http://localhost:4028 OFFLINE=1 CHROME_PATH=/path/to/chromium pnpm run 
 ```
 
 Set `SHOTS` to an existing directory to capture the preset, Studio, and mobile screenshots.
+
+## CI and production releases
+
+[CI](.github/workflows/ci.yml) runs on pull requests targeting `main` and pushes to `main`. It installs locked dependencies, checks formatting and types, runs the tests, builds once, and validates the Worker configuration with a dry run. A separate Chromium job serves that build through local Wrangler and tests WebGL and offline navigation. Neither job receives Cloudflare credentials.
+
+### One-time setup
+
+1. In **GitHub → Settings → Environments**, create `production`. Under **Deployment branches and tags**, select **Selected branches and tags** and add only the **branch** `main`. Do not add a tag rule.
+2. Create a dedicated Cloudflare API token using the **Edit Cloudflare Workers** template as a starting point. Limit it to the account hosting Lumina and the `yehezgun.com` zone. Allow Worker deployments and custom-domain management. Check that `lumina.yehezgun.com` has no conflicting DNS record or existing service.
+3. Add these **environment secrets** to `production`. Replace the placeholders in GitHub only. There is no client-side `.env` file for deployment.
+
+   | Secret | Placeholder |
+   | --- | --- |
+   | `CLOUDFLARE_ACCOUNT_ID` | `<YOUR_CLOUDFLARE_ACCOUNT_ID>` |
+   | `CLOUDFLARE_API_TOKEN` | `<YOUR_SCOPED_WORKERS_API_TOKEN>` |
+
+4. Keep Cloudflare Workers Builds automatic Git deployments disabled. GitHub Actions controls releases. Wrangler manages the `lumina` Worker and its custom domain, including DNS and TLS.
+
+### Release
+
+Open **Actions → Deploy Production → Run workflow**, select `main`, and run it. Pushes and merges only run CI. The manual workflow repeats CI, downloads the tested `dist/` from the same run, and rejects the release if `main` has moved. Start a fresh run if that happens.
+
+After deployment, the workflow checks [lumina.yehezgun.com](https://lumina.yehezgun.com), the exact service worker from the build, the manifest, and both models. First-time DNS or certificate provisioning can outlast the retries. A failed health check does **not** roll back the deployment. Inspect the Worker deployment history and verify the site before retrying.
+
+### Local verification and rollback
+
+After `pnpm run build`, run `pnpm exec wrangler deploy --dry-run` and `pnpm exec wrangler dev --local --ip 127.0.0.1 --port 8787`. In another terminal, run `node scripts/verify-site.mjs http://127.0.0.1:8787` and use the browser test above with `BASE_URL=http://127.0.0.1:8787`.
+
+To roll back, open **Cloudflare → Workers & Pages → lumina → Deployments** and restore the last known good version. Alternatively, revert the change on `main` and start a new manual release. Installed PWAs may need an online reload to pick up the restored service worker.

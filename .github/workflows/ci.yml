@@ -1,0 +1,72 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_call:
+
+permissions:
+  contents: read
+
+# A new PR or push supersedes older checks, but never interrupt release validation.
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
+  cancel-in-progress: true
+
+env:
+  WRANGLER_SEND_METRICS: 'false'
+  WRANGLER_HIDE_BANNER: 'true'
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: pnpm exec biome ci .
+      - name: Typecheck application and tests
+        run: |
+          pnpm exec tsc --noEmit
+          pnpm exec tsc --noEmit -p tests/tsconfig.json
+      - run: pnpm run test
+      - run: pnpm run test:figure
+      - run: pnpm run build
+      - run: pnpm run test:offline
+      - run: pnpm exec wrangler deploy --dry-run
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lumina-${{ github.sha }}
+          path: dist/
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
+  browser:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: lumina-${{ github.sha }}
+          path: dist/
+      - run: pnpm exec playwright-core install --with-deps --only-shell chromium
+      - name: Verify the Worker, WebGL and offline reload
+        env:
+          BASE_URL: http://127.0.0.1:8787
+          OFFLINE: '1'
+        run: |
+          pnpm exec wrangler dev --local --ip 127.0.0.1 --port 8787 --show-interactive-dev-session=false &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          node scripts/verify-site.mjs "$BASE_URL"
+          pnpm run test:browser

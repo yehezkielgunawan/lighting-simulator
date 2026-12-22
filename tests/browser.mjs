@@ -9,7 +9,7 @@ try {
   const page = await browser.newPage({
     viewport: { width: 1366, height: 860 },
   });
-  page.setDefaultTimeout(8000);
+  page.setDefaultTimeout(process.env.CI ? 30000 : 8000);
   const errors = [];
   page.on('pageerror', (e) => {
     console.error(e);
@@ -132,6 +132,10 @@ try {
   if (process.env.OFFLINE) {
     assert.equal(await page.locator('link[rel=manifest]').count(), 1);
     await page.evaluate(() => navigator.serviceWorker.ready);
+    assert.equal(
+      await page.evaluate(async () => (await caches.match('/'))?.redirected),
+      false,
+    );
     await page.context().setOffline(true);
     await page.reload();
     await page.locator('canvas[data-ready=true]').waitFor();

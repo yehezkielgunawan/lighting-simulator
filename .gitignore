@@ -2,6 +2,11 @@
 .DS_Store
 *.local
 *.log*
+.wrangler/
+.dev.vars*
+.env
+.env.*
+!.env.example
 
 # Dist
 node_modules
