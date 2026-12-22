@@ -1,10 +1,14 @@
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 
+// Workers consumes the control files during deployment and never serves them.
+const excluded = new Set(['sw.js', '_headers', '_redirects']);
 const files = readdirSync('dist', { recursive: true, withFileTypes: true })
   .filter(
     (entry) =>
-      entry.isFile() && entry.name !== 'sw.js' && !entry.name.endsWith('.map'),
+      entry.isFile() &&
+      !excluded.has(entry.name) &&
+      !entry.name.endsWith('.map'),
   )
   .map((entry) =>
     `${entry.parentPath}/${entry.name}`.replaceAll('\\', '/').slice(4),

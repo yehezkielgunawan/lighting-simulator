@@ -1,11 +1,13 @@
 // The production build supplies version and files.
+// Workers redirects /index.html to /. Cache the final URL for offline navigation.
+const assetPaths = files.map((file) => (file === '/index.html' ? '/' : file));
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(version)
       .then((cache) =>
         cache.addAll(
-          files.map((file) => new Request(file, { cache: 'reload' })),
+          assetPaths.map((file) => new Request(file, { cache: 'reload' })),
         ),
       ),
   );
@@ -30,8 +32,8 @@ self.addEventListener('fetch', (event) => {
   const request = event.request;
   const url = new URL(request.url);
   if (request.method !== 'GET' || url.origin !== self.location.origin) return;
-  const path = url.pathname === '/' ? '/index.html' : url.pathname;
-  if (files.includes(path))
+  const path = url.pathname === '/index.html' ? '/' : url.pathname;
+  if (assetPaths.includes(path))
     event.respondWith(
       caches
         .open(version)
