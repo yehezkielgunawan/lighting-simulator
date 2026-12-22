@@ -2,6 +2,7 @@
   "name": "lighting-simulator",
   "version": "1.0.0",
   "private": true,
+  "packageManager": "pnpm@12.23.0",
   "type": "module",
   "scripts": {
     "model:rei": "node scripts/figure.mjs",
@@ -38,6 +39,7 @@
     "happy-dom": "^20.14.6",
     "playwright-core": "^1.66.1",
     "tailwindcss": "^4.3.5",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "wrangler": "4.176.0"
   }
 }
