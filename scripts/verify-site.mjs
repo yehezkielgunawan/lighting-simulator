@@ -25,7 +25,7 @@ async function verify() {
   );
   const manifest = await (await get('/manifest.webmanifest')).json();
   assert.equal(manifest.short_name, 'Lumina');
-  for (const name of ['neutral', 'rei']) {
+  for (const name of ['neutral', 'rei', 'rei-longinus']) {
     const model = await get(`/models/${name}.glb`);
     const bytes = Buffer.from(await model.arrayBuffer());
     assert.equal(
@@ -46,7 +46,7 @@ for (let attempt = 1; attempt <= 12; attempt++) {
   try {
     await verify();
     console.log(
-      `Verified ${site.origin}: HTML, service worker, manifest and both models`,
+      `Verified ${site.origin}: HTML, service worker, manifest and all models`,
     );
     break;
   } catch (error) {

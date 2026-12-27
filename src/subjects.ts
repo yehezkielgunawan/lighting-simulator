@@ -1,9 +1,13 @@
 import {
   Box3,
+  DataTexture,
   Group,
   Mesh,
   MeshStandardMaterial,
+  MeshToonMaterial,
+  NearestFilter,
   type Object3D,
+  RedFormat,
   Texture,
   Vector3,
 } from 'three';
@@ -40,12 +44,37 @@ export function dispose(root: Object3D) {
     }
   });
 }
-export async function subject(data?: ArrayBuffer) {
+function celMaterial() {
+  // The first half of the ramp faces away from the light. Short transitions
+  // between plateaus soften the bands without flattening colored gels.
+  const ramp = new Uint8Array(64);
+  ramp.set([8, 16, 25, 35], 28);
+  ramp.set(
+    [
+      48, 64, 78, 86, 89, 92, 95, 98, 102, 106, 116, 132, 149, 156, 159, 162,
+      165, 168, 171, 174, 182, 196, 209, 215, 218, 221, 224, 227, 232, 238, 245,
+      250,
+    ],
+    32,
+  );
+  const gradientMap = new DataTexture(ramp, ramp.length, 1, RedFormat);
+  gradientMap.minFilter = gradientMap.magFilter = NearestFilter;
+  gradientMap.needsUpdate = true;
+  return new MeshToonMaterial({ vertexColors: true, gradientMap });
+}
+
+export async function subject(data?: ArrayBuffer, anime = false) {
   const bytes =
     data ?? (await (await fetch('/models/neutral.glb')).arrayBuffer());
   validateModel(bytes);
   const { scene } = await new GLTFLoader().parseAsync(bytes, '');
-  const box = new Box3().setFromObject(scene);
+  const box = new Box3();
+  if (anime) {
+    // Keep portrait framing and rotation centered on the body in either pose.
+    scene.traverse((m) => {
+      if (m instanceof Mesh && m.name !== 'Longinus') box.expandByObject(m);
+    });
+  } else box.setFromObject(scene);
   const size = box.getSize(new Vector3());
   if (!Number.isFinite(size.length()) || size.y < 1e-6) {
     dispose(scene);
@@ -58,7 +87,10 @@ export async function subject(data?: ArrayBuffer) {
       m.visible = false;
     if (m instanceof Mesh) {
       m.castShadow = m.receiveShadow = true;
-      if (!data) {
+      if (anime && ['Hair', 'Face', 'Eyes'].includes(m.name)) {
+        m.material.dispose();
+        m.material = celMaterial();
+      } else if (!data) {
         m.material.dispose();
         m.material = new MeshStandardMaterial({
           color: 0xd5d1ca,

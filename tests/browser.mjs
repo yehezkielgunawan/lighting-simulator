@@ -59,6 +59,14 @@ try {
   );
   await page.getByLabel('Framing').selectOption('Headshot');
   await shot('rei-head');
+  await choose('Rei Ayanami — Longinus');
+  await shot('longinus-full');
+  await button('Three-point').click();
+  await page.getByLabel('Framing').selectOption('Half body');
+  await shot('longinus-half');
+  await page.getByLabel('Framing').selectOption('Headshot');
+  await shot('longinus-head');
+  await button('Rembrandt').click();
   await choose('Neutral');
   assert.equal((await preview()) === neutralThumb, true);
   const slider = (name) => page.getByRole('slider', { name, exact: true });
@@ -139,6 +147,8 @@ try {
     await page.context().setOffline(true);
     await page.reload();
     await page.locator('canvas[data-ready=true]').waitFor();
+    await choose('Rei Ayanami — Longinus');
+    await shot('longinus-offline');
     await choose('Rei Ayanami');
     await shot('rei-offline');
     const reset = await page.locator('.reset').boundingBox();

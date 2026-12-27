@@ -66,7 +66,9 @@ export const presets: Preset[] = [
   { ...gelPreset(gels[0]), name: 'Color gels' },
 ];
 export const rei = 'Rei Ayanami';
-export const builtIns = ['Neutral', rei];
+export const longinus = 'Rei Ayanami — Longinus';
+export const builtIns = ['Neutral', rei, longinus];
+export const isRei = (name: string) => name === rei || name === longinus;
 export const framing = {
   'Full body': { center: -0.08, height: 1.32 },
   'Three-quarter': { center: 0.045, height: 0.86 },
