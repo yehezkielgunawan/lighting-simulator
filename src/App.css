@@ -92,11 +92,9 @@ header {
   letter-spacing: -0.85px;
   gap: 10px;
 }
-.brand svg {
+.brand img {
   width: 28px;
   height: 28px;
-  color: var(--accent);
-  stroke-width: 2;
 }
 .switch {
   position: absolute;
@@ -604,8 +602,9 @@ main.focus {
     font-size: 16px;
     gap: 5px;
   }
-  .brand svg {
+  .brand img {
     width: 22px;
+    height: 22px;
   }
   .switch {
     left: 55%;

@@ -7,11 +7,12 @@ import {
   dimensions,
   framing,
   initial,
+  isRei,
   type Light,
+  longinus,
   polar,
   position,
   presets,
-  rei,
   type SceneConfig,
 } from './scene';
 import { dispose, subject } from './subjects';
@@ -161,8 +162,13 @@ export function createEngine(canvas: HTMLCanvasElement, events: Events) {
     const [x, y] = dimensions(s.camera.ratio);
     camera.aspect = x / y;
     camera.setFocalLength(s.camera.focal);
+    const crop = s.camera.framing ?? 'Full body';
     const frame =
-      s.subject === rei ? framing[s.camera.framing ?? 'Full body'] : undefined;
+      s.subject === longinus && crop === 'Full body'
+        ? { center: 0.15, height: Math.max(1.85, 1.16 / camera.aspect) }
+        : isRei(s.subject)
+          ? framing[crop]
+          : undefined;
     camera.position.set(
       0,
       frame?.center ?? -0.08,
@@ -275,7 +281,7 @@ export function createEngine(canvas: HTMLCanvasElement, events: Events) {
     if (!thumbs) {
       const base = initial();
       base.subject = name;
-      if (name === rei) base.camera.framing = 'Headshot';
+      if (isRei(name)) base.camera.framing = 'Headshot';
       thumbs = presets.map((p) => {
         configure(applyPreset(base, p));
         capture(144, 144);

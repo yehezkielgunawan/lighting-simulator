@@ -1,509 +1,650 @@
-// Static studio figurine. Coordinates below are sculpting units, Y up, +Z forward.
+// Static studio figurines. Author in the 700 × 980 reference's coordinates:
+// X right, Y down, Z toward the camera. Convert to metres at export.
 import { writeFile } from 'node:fs/promises';
 import * as T from 'three';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-const white = 0xf3f5f9,
-  pearl = 0xd4dfec,
-  ink = 0x141927,
-  seam = 0x485367;
-const red = 0xd62327,
-  green = 0xb5ec41,
-  orange = 0xff7424,
-  skin = 0xffdeca;
-const blue = 0x83bce3,
-  lightBlue = 0x9fd5f1,
-  darkBlue = 0x497ba6;
-const body = new T.Group();
-body.name = 'Rei Ayanami - White plugsuit';
-const parts = new Map();
-let part = 'Suit';
-function add(color, g) {
-  g.deleteAttribute('uv');
-  const n = g.attributes.position.count;
-  const rgb = new T.Color(color);
-  const colors = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) rgb.toArray(colors, i * 3);
-  g.setAttribute('color', new T.BufferAttribute(colors, 3));
-  if (!parts.has(part)) parts.set(part, []);
-  parts.get(part).push(g);
-}
-function oval(c, x, y, z, w, h, d, tilt = 0) {
-  add(
-    c,
-    new T.SphereGeometry(1, 20, 14)
-      .scale(w, h, d)
-      .rotateZ(tilt)
-      .translate(x, y, z),
-  );
-}
-function line(c, r, ...pts) {
-  const curve = new T.CatmullRomCurve3(pts.map((p) => new T.Vector3(...p)));
-  add(c, new T.TubeGeometry(curve, Math.max(6, pts.length * 3), r, 8, false));
-}
-// Horizontal elliptical cross sections from bottom to top: y, radius X/Z, center X/Z.
-function loft(c, rows, steps = 32, sculpt) {
-  const vertices = [],
-    indices = [];
-  for (const [j, [y, w, d, x = 0, z = 0]] of rows.entries()) {
-    for (let i = 0; i < steps; i++) {
-      const theta = (i * 2 * Math.PI) / steps;
-      const p = [x + w * Math.sin(theta), y, z + d * Math.cos(theta)];
-      vertices.push(...(sculpt ? sculpt(...p, theta) : p));
-      const a = j * steps + i,
-        b = j * steps + ((i + 1) % steps);
-      if (j) indices.push(a - steps, b - steps, a, a, b - steps, b);
-    }
-  }
-  const g = new T.BufferGeometry();
-  g.setAttribute('position', new T.Float32BufferAttribute(vertices, 3));
-  g.setIndex(indices);
-  g.computeVertexNormals();
-  add(c, g);
-}
-function band(c, y, w, d, x = 0, z = 0, h = 0.04) {
-  loft(c, [
-    [y - h, w * 0.97, d * 0.97, x, z],
-    [y - h * 0.8, w, d, x, z],
-    [y + h * 0.8, w, d, x, z],
-    [y + h, w * 0.97, d * 0.97, x, z],
-  ]);
+const white = 0xf7f8fb,
+  pearl = 0xdce4ee,
+  ink = 0x222639,
+  seam = 0x657087;
+const red = 0xc71d3b,
+  gold = 0xf6b053,
+  green = 0x087451,
+  skin = 0xffdfd2;
+const { sin, cos, PI, sqrt, exp } = Math;
+const mix = T.MathUtils.lerp;
+const point = ([x, y, z]) => new T.Vector3(x, -y, z);
+
+// Interpolate centers and radii together, through non-uniformly spaced rings.
+function sample(rows, u) {
+  const p = Math.max(0, Math.min(1, u)) * (rows.length - 1);
+  const i = Math.min(Math.floor(p), rows.length - 2);
+  const t = p - i;
+  return rows[i].map((b, k) => {
+    const a = (rows[i - 1] ?? rows[i])[k],
+      c = rows[i + 1][k],
+      d = (rows[i + 2] ?? rows[i + 1])[k];
+    return (
+      b +
+      t *
+        0.5 *
+        (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)))
+    );
+  });
 }
 
-// Joined torso shell, spinal harness and high collar.
-loft(white, [
-  [3.18, 0.1, 0.13],
-  [3.23, 0.31, 0.23],
-  [3.4, 0.51, 0.32],
-  [3.6, 0.56, 0.35],
-  [3.8, 0.53, 0.34],
-  [4.05, 0.46, 0.31],
-  [4.28, 0.425, 0.29],
-  [4.5, 0.445, 0.31],
-  [4.79, 0.52, 0.35],
-  [5.07, 0.6, 0.4],
-  [5.24, 0.62, 0.37],
-  [5.44, 0.67, 0.3],
-  [5.53, 0.59, 0.27],
-  [5.63, 0.29, 0.23],
-  [5.66, 0.18, 0.17],
-]);
-loft(ink, [
-  [5.47, 0.37, 0.28],
-  [5.61, 0.31, 0.26],
-  [5.69, 0.244, 0.217],
-  [5.83, 0.225, 0.21],
-]);
-band(red, 5.79, 0.233, 0.218, 0, 0, 0.023);
-loft(skin, [
-  [5.8, 0.193, 0.186],
-  [5.99, 0.177, 0.18],
-  [6.2, 0.226, 0.23],
-]);
-oval(ink, 0, 5.43, 0.3, 0.196, 0.15, 0.086);
-oval(seam, 0, 5.43, 0.37, 0.128, 0.115, 0.044);
-oval(red, 0, 5.43, 0.393, 0.102, 0.099, 0.049);
-oval(ink, 0, 4.66, 0.318, 0.122, 0.116, 0.051);
-oval(white, 0, 4.66, 0.354, 0.078, 0.074, 0.03);
-oval(orange, 0, 4.66, 0.379, 0.041, 0.04, 0.019);
-oval(ink, 0, 5.15, -0.34, 0.29, 0.47, 0.135);
-oval(pearl, 0, 5.2, -0.415, 0.207, 0.356, 0.104);
-band(ink, 3.98, 0.487, 0.332, 0, 0, 0.055);
-band(pearl, 4, 0.49, 0.337, 0, 0, 0.027);
-for (const s of [-1, 1]) {
-  part = 'Suit';
-  const m = (x, y, z) => [s * x, y, z];
-  // Chest piping, identification digits and abdominal panels.
-  line(
-    ink,
-    0.045,
-    m(0.135, 5.448, 0.327),
-    m(0.31, 5.42, 0.275),
-    m(0.53, 5.49, 0.184),
-    m(0.65, 5.52, 0.15),
+function figure(armed) {
+  const parts = new Map();
+  let part = 'Suit';
+  function add(color, g) {
+    g.deleteAttribute('uv');
+    const rgb = new T.Color(color);
+    const colors = new Float32Array(g.attributes.position.count * 3);
+    for (let i = 0; i < colors.length; i += 3) rgb.toArray(colors, i);
+    g.setAttribute('color', new T.BufferAttribute(colors, 3));
+    if (!parts.has(part)) parts.set(part, []);
+    parts.get(part).push(g);
+  }
+  function oval(color, x, y, z, w, h, d, angle = 0) {
+    add(
+      color,
+      new T.SphereGeometry(1, 24, 16)
+        .scale(w, h, d)
+        .rotateZ(-angle)
+        .translate(x, -y, z),
+    );
+  }
+  function line(color, r, ...points) {
+    const path = new T.CatmullRomCurve3(points.map(point));
+    add(color, new T.TubeGeometry(path, points.length * 4, r, 8, false));
+  }
+  // Parametric patches share vertices along the seam when wrapped.
+  function surface(color, cols, rows, at, wrap = false) {
+    const positions = [],
+      indices = [];
+    const stride = wrap ? cols : cols + 1;
+    for (let j = 0; j <= rows; j++) {
+      for (let i = 0; i < stride; i++) {
+        const [x, y, z] = at(i / cols, j / rows);
+        positions.push(x, -y, z);
+        if (j && i < cols) {
+          const a = j * stride + i,
+            b = j * stride + ((i + 1) % stride);
+          indices.push(a - stride, a, b - stride, b - stride, a, b);
+        }
+      }
+    }
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
+    g.setIndex(indices);
+    g.computeVertexNormals();
+    add(color, g);
+  }
+  // Each section is [x,y,z,half width,half depth]. Return a sampler so
+  // piping and inlaid panels follow exactly the same surface as the shell.
+  function shell(color, sections, cols = 40) {
+    function at(a, t, lift = 0) {
+      const [x, y, z, w, d] = sample(sections, t);
+      return [
+        x + (Math.max(0.04, w) + lift) * sin(a),
+        y,
+        z + (Math.max(0.04, d) + lift) * cos(a),
+      ];
+    }
+    surface(
+      color,
+      cols,
+      5 * (sections.length - 1),
+      (u, v) => at(2 * PI * u, v),
+      true,
+    );
+    return at;
+  }
+  // Cross sections perpendicular to a limb's axis, tapering toward the wrist.
+  function limb(color, start, end, radii) {
+    const [x, y, z] = start;
+    const dx = end[0] - x,
+      dy = end[1] - y,
+      dz = end[2] - z;
+    const xy = Math.hypot(dx, dy),
+      len = Math.hypot(xy, dz);
+    surface(
+      color,
+      28,
+      24,
+      (u, t) => {
+        const [r] = sample(radii, t);
+        const a = 2 * PI * u,
+          b = r * sin(a),
+          c = r * cos(a);
+        return [
+          x + t * dx + (dy * b - (dx * dz * c) / len) / xy,
+          y + t * dy - (dx * b + (dy * dz * c) / len) / xy,
+          z + t * dz + (c * xy) / len,
+        ];
+      },
+      true,
+    );
+  }
+  function strip(color, at, rows) {
+    surface(color, 12, 24, (u, v) => {
+      const [left, right, t1, t2] = sample(rows, v);
+      return at(mix(left, right, u), mix(t1, t2, u), 0.34);
+    });
+  }
+
+  // One uninterrupted white shell, with the shoulder line tipped to the right.
+  const torso = shell(
+    white,
+    [
+      [306, 435, 0, 12, 12],
+      [304, 440, 0, 28, 17],
+      [303, 445, 0, 40, 19],
+      [302, 454, 0, 44, 22],
+      [301, 465, 1, 40, 24],
+      [299, 480, 3, 39, 27],
+      [297, 495, 2, 35, 24],
+      [295, 511, 0, 29, 21],
+      [294, 532, -1, 24, 18],
+      [295, 548, -2, 26, 20],
+      [299, 567, -2, 36, 25],
+      [303, 584, -2, 42, 28],
+      [304, 596, -2, 41, 27],
+      [304, 605, -2, 30, 22],
+      [303, 611, -2, 3, 5],
+    ],
+    64,
   );
-  line(
-    green,
-    0.024,
-    m(0.218, 5.453, 0.33),
-    m(0.35, 5.455, 0.284),
-    m(0.48, 5.498, 0.221),
-  );
-  line(
-    ink,
-    0.023,
-    m(0.09, 4.68, 0.323),
-    m(0.335, 4.77, 0.271),
-    m(0.498, 4.95, 0.198),
-    m(0.57, 5.12, 0.127),
-  );
+  shell(skin, [
+    [311, 407, 0, 14, 13],
+    [307, 425, 0, 13, 12],
+    [304, 443, 0, 14, 14],
+  ]);
+  shell(red, [
+    [307, 425, 0, 13.4, 13],
+    [306, 429, 0, 14.5, 14],
+    [305, 434, 0, 16, 15],
+    [304, 438, 0, 17, 16],
+  ]);
+  shell(white, [
+    [306, 429, 0, 15.2, 14.7],
+    [305.4, 432, 0, 16.2, 15.4],
+    [305, 434, 0, 16.7, 15.8],
+  ]);
+  oval(red, 305, 434, 15, 5, 3.7, 1.7);
+  oval(pearl, 305, 434, 16.5, 2.6, 1.6, 1);
   line(
     seam,
-    0.013,
-    m(0.09, 4.6, 0.312),
-    m(0.28, 4.4, 0.233),
-    m(0.334, 4.1, 0.218),
-    m(0.3, 3.99, 0.252),
-  );
-  line(
-    seam,
-    0.012,
-    m(0.08, 3.35, 0.302),
-    m(0.23, 3.61, 0.33),
-    m(0.426, 3.77, 0.207),
-    m(0.5, 3.82, 0.108),
-  );
-  oval(ink, s * 0.447, 4.43, 0, 0.06, 0.34, 0.155, -s * 0.051);
-  oval(orange, s * 0.465, 4.44, 0.079, 0.041, 0.215, 0.07, -s * 0.05);
-  oval(ink, s * 0.475, 3.97, 0.018, 0.09, 0.128, 0.17);
-  oval(green, s * 0.51, 3.98, 0.096, 0.051, 0.067, 0.096);
-  const digit = Array.from({ length: 13 }, (_, i) =>
-    m(
-      0.052 + 0.034 * Math.cos((i * Math.PI) / 6),
-      5.168 + 0.068 * Math.sin((i * Math.PI) / 6),
-      0.397,
+    0.48,
+    ...Array.from({ length: 23 }, (_, i) =>
+      torso(-0.2, 0.44 + i * 0.018, 0.25),
     ),
   );
-  line(ink, 0.012, ...digit);
-  for (let j = 0; j < 3; j++)
-    line(
-      ink,
-      0.015,
-      m(0.025, 5.06 - j * 0.073, -0.515),
-      m(0.15, 5.06 - j * 0.073, -0.48),
-    );
-  // Shoulder housings, elbows, forearms and articulated gloves.
-  loft(white, [
-    [4.32, 0.12, 0.123, s * 0.85, -0.02],
-    [4.52, 0.16, 0.167, s * 0.825],
-    [4.88, 0.183, 0.188, s * 0.77],
-    [5.18, 0.199, 0.21, s * 0.687],
-    [5.39, 0.19, 0.19, s * 0.65],
-    [5.5, 0.08, 0.08, s * 0.62],
-  ]);
-  oval(ink, s * 0.68, 5.365, 0, 0.248, 0.229, 0.26, -s * 0.23);
-  oval(white, s * 0.706, 5.41, 0.008, 0.248, 0.225, 0.258, -s * 0.27);
-  oval(ink, s * 0.817, 5.413, 0.21, 0.092, 0.068, 0.044, -s * 0.28);
-  oval(green, s * 0.825, 5.419, 0.238, 0.064, 0.038, 0.028, -s * 0.28);
-  line(
-    red,
-    0.018,
-    m(0.666, 5.424, 0.264),
-    m(0.712, 5.54, 0.214),
-    m(0.75, 5.616, 0.086),
-    m(0.75, 5.63, -0.06),
-  );
-  band(ink, 4.89, 0.198, 0.2, s * 0.77, 0, 0.036);
-  oval(ink, s * 0.845, 4.345, -0.01, 0.152, 0.17, 0.164);
-  oval(pearl, s * 0.945, 4.341, -0.012, 0.089, 0.126, 0.115);
-  loft(white, [
-    [3.47, 0.098, 0.105, s * 0.979, 0.129],
-    [3.63, 0.11, 0.118, s * 0.958, 0.107],
-    [3.97, 0.159, 0.166, s * 0.922, 0.054],
-    [4.135, 0.174, 0.18, s * 0.89, 0.018],
-    [4.254, 0.158, 0.173, s * 0.863],
-    [4.3, 0.13, 0.146, s * 0.855],
-  ]);
-  band(ink, 3.634, 0.127, 0.133, s * 0.961, 0.108, 0.068);
-  band(orange, 3.657, 0.13, 0.135, s * 0.96, 0.105, 0.018);
-  line(
-    seam,
-    0.012,
-    m(0.88, 4.254, 0.171),
-    m(0.98, 4.12, 0.168),
-    m(1.027, 3.928, 0.187),
-    m(1.025, 3.704, 0.197),
-  );
-  oval(white, s * 0.984, 3.358, 0.143, 0.11, 0.199, 0.136, -s * 0.04);
-  for (let i = 0; i < 4; i++) {
-    const z = 0.049 + i * 0.061;
-    const tip = [3.028, 2.984, 2.975, 3.008][i];
+  for (const s of [-1, 1]) {
+    // Clavicle fasteners, small 00 insignia, and green rib inserts.
+    const x = 303 + s * 31;
+    oval(ink, x, 450 + s * 2, 14, 7, 9, 5, -s * 0.23);
+    oval(gold, x, 448 + s * 2, 17, 4.4, 6, 3, -s * 0.23);
+    const digit = Array.from({ length: 25 }, (_, i) => {
+      const a = (i * PI) / 12;
+      const y = 461 + 4.6 * sin(a);
+      return [
+        298 + 3.3 * s + 2.35 * cos(a) - 0.17 * (y - 461),
+        y,
+        24.7 + 0.22 * (y - 461),
+      ];
+    });
+    line(ink, 0.57, ...digit);
+    const offset = s < 0 ? -1.15 : 0.2;
+    strip(green, torso, [
+      [offset, offset + 0.68, 0.48, 0.478],
+      [
+        offset + 0.09,
+        offset + 0.65,
+        s < 0 ? 0.505 : 0.55,
+        s < 0 ? 0.54 : 0.512,
+      ],
+    ]);
     line(
       pearl,
-      0.037,
-      m(0.991, 3.285, z),
-      m(0.978, 3.135, z + 0.01),
-      m(0.94, tip, z + 0.014),
+      0.75,
+      ...Array.from({ length: 14 }, (_, i) =>
+        torso(s * 0.17, 0.13 + i * 0.011, 0.28),
+      ),
     );
-    oval(pearl, s * 0.94, tip, z + 0.014, 0.037, 0.038, 0.038);
   }
-  line(
-    white,
-    0.051,
-    m(0.971, 3.427, 0.227),
-    m(0.912, 3.302, 0.286),
-    m(0.895, 3.198, 0.284),
-  );
-  oval(white, s * 0.895, 3.198, 0.284, 0.05, 0.052, 0.05);
-  // Legs and knee guards.
-  loft(white, [
-    [1.735, 0.156, 0.165, s * 0.336, 0.035],
-    [1.91, 0.18, 0.19, s * 0.331, 0.038],
-    [2.22, 0.203, 0.212, s * 0.319, 0.008],
-    [2.69, 0.258, 0.263, s * 0.298],
-    [3.04, 0.288, 0.304, s * 0.276],
-    [3.32, 0.291, 0.312, s * 0.269],
-    [3.51, 0.277, 0.284, s * 0.267],
-    [3.675, 0.2, 0.195, s * 0.26],
-    [3.73, 0.1, 0.1, s * 0.25],
-  ]);
-  line(
-    seam,
-    0.012,
-    m(0.49, 3.45, 0.199),
-    m(0.473, 3.1, 0.226),
-    m(0.476, 2.67, 0.182),
-    m(0.48, 2.14, 0.132),
-    m(0.435, 1.94, 0.19),
-  );
-  oval(ink, s * 0.341, 1.783, 0.027, 0.18, 0.219, 0.189);
-  oval(pearl, s * 0.339, 1.802, 0.148, 0.154, 0.215, 0.104);
-  oval(white, s * 0.339, 1.829, 0.203, 0.129, 0.16, 0.068);
-  oval(ink, s * 0.48, 1.818, 0.151, 0.053, 0.09, 0.073);
-  oval(orange, s * 0.498, 1.83, 0.184, 0.037, 0.055, 0.046);
-  loft(white, [
-    [0.234, 0.145, 0.165, s * 0.408, -0.028],
-    [0.42, 0.126, 0.146, s * 0.394, -0.045],
-    [0.66, 0.137, 0.163, s * 0.387, -0.049],
-    [1.05, 0.19, 0.209, s * 0.368, -0.062],
-    [1.275, 0.203, 0.224, s * 0.356, -0.041],
-    [1.5, 0.187, 0.197, s * 0.35, 0.002],
-    [1.675, 0.162, 0.167, s * 0.345, 0.029],
-    [1.735, 0.14, 0.154, s * 0.34, 0.04],
-  ]);
-  line(
-    seam,
-    0.011,
-    m(0.443, 1.619, 0.177),
-    m(0.475, 1.33, 0.137),
-    m(0.476, 1.096, 0.119),
-    m(0.448, 0.569, 0.092),
-  );
-  part = s === 1 ? 'Boot_L' : 'Boot_R';
-  band(ink, 0.483, 0.142, 0.16, s * 0.394, -0.043, 0.057);
-  band(red, 0.496, 0.146, 0.164, s * 0.394, -0.043, 0.018);
-  loft(white, [
-    [0.07, 0.173, 0.353, s * 0.424, 0.118],
-    [0.132, 0.18, 0.348, s * 0.424, 0.116],
-    [0.197, 0.173, 0.31, s * 0.423, 0.089],
-    [0.235, 0.162, 0.239, s * 0.419, 0.03],
-    [0.302, 0.153, 0.188, s * 0.404, -0.008],
-    [0.43, 0.138, 0.165, s * 0.394, -0.046],
-  ]);
-  loft(ink, [
-    [0, 0.001, 0.001, s * 0.424, 0.116],
-    [0.002, 0.168, 0.339, s * 0.424, 0.116],
-    [0.029, 0.183, 0.356, s * 0.424, 0.116],
-    [0.098, 0.181, 0.356, s * 0.424, 0.116],
-    [0.111, 0.172, 0.348, s * 0.424, 0.116],
-  ]);
-  band(red, 0.093, 0.182, 0.357, s * 0.424, 0.116, 0.014);
-}
 
-// Soft angular jaw, small nose and recessed eye sockets.
-part = 'Face';
-const profile = [
-  [5.915, 0.014, 0.015, 0, 0.253],
-  [5.95, 0.105, 0.129, 0, 0.205],
-  [6.02, 0.219, 0.245, 0, 0.132],
-  [6.12, 0.308, 0.334, 0, 0.069],
-  [6.244, 0.379, 0.395, 0, 0.027],
-  [6.388, 0.414, 0.427, 0, 0],
-  [6.57, 0.429, 0.438, 0, -0.012],
-  [6.731, 0.406, 0.416, 0, -0.02],
-  [6.904, 0.31, 0.344, 0, -0.04],
-  [7.04, 0.137, 0.17, 0, -0.065],
-  [7.066, 0.01, 0.01, 0, -0.065],
-];
-function shape(y) {
-  const i = profile.findIndex((p) => p[0] >= y);
-  if (i <= 0) return profile[i === 0 ? 0 : profile.length - 1];
-  const a = profile[i - 1],
-    b = profile[i];
-  return a.map((v, k) => T.MathUtils.lerp(v, b[k], (y - a[0]) / (b[0] - a[0])));
-}
-function face(x, y) {
-  const [, w, d, , z] = shape(y);
-  const nose =
-    0.068 * Math.exp(-((x / 0.048) ** 2) - ((y - 6.191) / 0.104) ** 2);
-  const eye =
-    0.017 *
-    Math.exp(
-      -(((Math.abs(x) - 0.192) / 0.11) ** 2) - ((y - 6.345) / 0.08) ** 2,
-    );
-  return z + d * Math.sqrt(Math.max(0, 1 - (x / w) ** 2)) + nose - eye;
-}
-loft(
-  skin,
-  Array.from({ length: 73 }, (_, j) => shape(5.915 + (1.151 * j) / 72)),
-  80,
-  (x, y, z, a) => [x, y, Math.cos(a) > 0 ? face(x, y) : z],
-);
-for (const s of [-1, 1])
-  oval(skin, s * 0.401, 6.273, -0.003, 0.075, 0.128, 0.067);
-const lip = [
-  [-0.077, 6.094],
-  [-0.035, 6.097],
-  [0, 6.095],
-  [0.04, 6.098],
-  [0.077, 6.095],
-];
-line(0x8c5457, 0.006, ...lip.map(([x, y]) => [x, y, face(x, y) + 0.004]));
-part = 'Eyes';
-for (const s of [-1, 1]) {
-  const center = 0.184;
-  function path(c, r, pts, depth = 0.015) {
-    line(c, r, ...pts.map(([x, y]) => [x * s, y, face(x, y) + depth]));
-  }
-  // Inset almond-shaped sclera with concentric colored irises.
-  const lid = [
-    [0.068, 6.31],
-    [0.117, 6.36],
-    [0.185, 6.381],
-    [0.252, 6.374],
-    [0.299, 6.348],
-    [0.329, 6.36],
-  ];
-  const lower = [
-    [0.07, 6.308],
-    [0.133, 6.274],
-    [0.213, 6.27],
-    [0.27, 6.293],
-    [0.301, 6.343],
-  ];
-  function lens(c, x, y, w, h, depth) {
-    const g = new T.SphereGeometry(1, 32, 20);
-    const v = g.attributes.position;
-    for (let i = 0; i < v.count; i++) {
-      const px = x + v.getX(i) * w,
-        py = y + v.getY(i) * h;
-      v.setXYZ(i, s * px, py, face(px, py) + depth + s * v.getZ(i) * 0.003);
+  for (const s of [-1, 1]) {
+    const front = s > 0;
+    const shoulder = [303 + s * 39, 458 + 3 * s, 0];
+    const elbow = armed
+      ? front
+        ? [360, 532, 5]
+        : [247, 509, 17]
+      : [303 + s * 60, 535, 3];
+    const wrist = armed
+      ? front
+        ? [322, 553, 44]
+        : [317, 481, 48]
+      : [304 + s * 66, 607, 13];
+    oval(white, ...shoulder, 14, 15, 15);
+    const sleeve = shoulder.map((v, i) => mix(v, elbow[i], 0.4));
+    limb(ink, sleeve, elbow, [[12.8], [12.2], [11.1], [10.6], [10.9]]);
+    oval(ink, ...elbow, 11, 11, 11);
+    limb(white, shoulder, sleeve, [[14.5], [14.6], [14.1], [13.6], [12.8]]);
+    limb(white, elbow, wrist, [[10.7], [11.6], [10], [8.2], [7.5]]);
+    oval(white, ...elbow, 10.7, 10.8, 10.9);
+    const cuff = elbow.map((v, i) => mix(v, wrist[i], 0.91));
+    limb(gold, cuff, wrist, [[8.6], [8.4], [8.1]]);
+    part = 'Gloves';
+    oval(white, ...wrist, 7.95, 7.95, 7.95);
+    if (armed && !front) {
+      oval(white, 330, 474, 54, 17, 9, 7.6, -0.51);
+      oval(pearl, 332, 473, 61, 6.8, 3.5, 1.7, -0.51);
+      for (let j = 0; j < 4; j++) {
+        const y = 459 + j * 4.6,
+          x = shaftX(y);
+        line(
+          white,
+          2.35,
+          [x - 13, y + 6, 59],
+          [x, y, 58],
+          [x + 5, y - 1, 52],
+          [x + 4, y, 45],
+        );
+        oval(white, x + 4, y, 45, 2.3, 2.3, 2.3);
+      }
+      line(white, 3.1, [320, 477, 47], [331, 464, 45], [344, 460, 44]);
+    } else if (armed) {
+      oval(white, 311, 563, 50, 8.8, 18, 7.9, 0.76);
+      oval(white, 305, 567, 54, 10.5, 18, 8.4, 0.76);
+      oval(pearl, 306, 566, 61, 5.1, 8, 1.4, 0.76);
+      for (let j = 0; j < 4; j++) {
+        const x = 290 + 5 * j,
+          y = 593 - [8, 2, 0, 4][j];
+        line(white, 2.4, [x + 6, 574, 56], [x, 581, 57], [x - 2, y, 50]);
+        oval(white, x - 2, y, 50, 2.4, 2.4, 2.4);
+      }
+      line(white, 3, [310, 561, 50], [295, 563, 45], [285, 574, 45]);
+    } else {
+      oval(white, wrist[0], 619, 14, 7.9, 16, 9);
+      for (let j = 0; j < 4; j++) {
+        const x = wrist[0] + s * (j - 1.5) * 3.4;
+        line(
+          white,
+          2.1,
+          [x, 625, 16],
+          [x, 636, 16],
+          [x - s * 3, 645 - Math.abs(j - 1.7) * 3, 15],
+        );
+      }
+      line(
+        white,
+        2.8,
+        [wrist[0], 613, 19],
+        [wrist[0] - s * 9, 623, 23],
+        [wrist[0] - s * 10, 630, 23],
+      );
     }
-    g.computeVertexNormals();
-    add(c, g);
+    part = 'Suit';
   }
-  lens(0xfffaf8, center, 6.324, 0.116, 0.055, 0.009);
-  lens(0x461622, center, 6.328, 0.059, 0.059, 0.018);
-  lens(0xb21532, center, 6.325, 0.052, 0.054, 0.026);
-  lens(0xf14941, center, 6.3, 0.041, 0.026, 0.034);
-  lens(ink, center, 6.336, 0.026, 0.038, 0.042);
-  lens(0xffffff, center - s * 0.024, 6.352, 0.012, 0.011, 0.05);
-  path(0x342638, 0.009, lid, 0.024);
-  path(0x342638, 0.014, lid.slice(2, 5), 0.024);
-  path(0x533241, 0.004, lower, 0.015);
-  path(darkBlue, 0.009, [
-    [0.081, 6.462],
-    [0.175, 6.488],
-    [0.255, 6.483],
-    [0.301, 6.461],
-  ]);
-}
 
-// Bob cap and individual curved, tapered locks.
-part = 'Hair';
-oval(darkBlue, 0, 6.505, -0.189, 0.508, 0.617, 0.381);
-oval(blue, 0, 6.705, -0.051, 0.508, 0.481, 0.518);
-function lock(c, points) {
-  const rows = points.map(([x, y, z, w, d]) => [y, w, d, x, z]).reverse();
-  const smooth = [];
-  for (let j = 0; j < rows.length - 1; j++) {
-    for (let k = 0; k < 5; k++) {
-      const t = k / 5;
-      smooth.push(
-        rows[j].map((b, n) => {
-          const a = (rows[j - 1] ?? rows[j])[n],
-            d = (rows[j + 2] ?? rows[j + 1])[n],
-            v = rows[j + 1][n];
-          return (
-            b +
-            0.5 *
-              t *
-              (v -
-                a +
-                t * (2 * a - 5 * b + 4 * v - d + t * (3 * (b - v) + d - a)))
-          );
-        }),
+  for (const s of [-1, 1]) {
+    part = 'Legs';
+    const front = s > 0;
+    const knee = armed ? (front ? 319 : 301) : 305 + 23 * s;
+    const ankle = armed ? (front ? 317 : 330) : 305 + 28 * s;
+    const depth = armed ? s * 19 : 0,
+      heel = armed && !front ? 38 : 0;
+    const leg = shell(white, [
+      [304 + s * 20, 561, -2, 5, 6],
+      [304 + s * 20, 580, -2, 20, 22],
+      [304 + s * 21, 602, depth * 0.35, 23.4, 27],
+      [304 + s * 21, 626, depth * 0.56, 23, 26],
+      [304 + s * 20, 653, depth * 0.8, 20, 23],
+      [knee + 3 * s, 681, depth, 16, 18],
+      [knee, 705, depth + 3, 13, 15],
+      [knee, 720, depth + 3, 13.6, 14.9],
+      [mix(knee, ankle, 0.22) + (armed ? 4 : 0), 746, depth - 2, 14.8, 16],
+      [
+        mix(knee, ankle, 0.52) + s * 2 + (armed ? 5 : 0),
+        774,
+        depth - 5,
+        15,
+        17,
+      ],
+      [
+        mix(knee, ankle, 0.79) + (armed ? 2 : 0),
+        810 - heel * 0.4,
+        depth - 7,
+        11.8,
+        13,
+      ],
+      [ankle, 850 - heel * 0.75, depth - 6, 9.6, 10.7],
+      [ankle, 891 - heel, depth - 5, 10.1, 11],
+    ]);
+    // Swept outer thigh bands and the fine, angular knee seams.
+    for (const t of [0.19, 0.282]) {
+      if (armed && !front) continue;
+      const a = s > 0 ? 0.16 : -2.8,
+        b = s > 0 ? 2.8 : -0.16;
+      const l = s > 0 ? t + 0.106 : t - 0.107,
+        r = s > 0 ? t - 0.107 : t + 0.106;
+      strip(ink, leg, [
+        [a, b, l, r],
+        [a, b, l + 0.033, r + 0.033],
+      ]);
+    }
+    for (const side of [-1, 1]) {
+      line(
+        seam,
+        0.39,
+        ...[
+          [0.31, 0.404],
+          [0.28, 0.461],
+          [0.13, 0.514],
+          [0.42, 0.594],
+          [0.93, 0.68],
+        ].map(([a, v]) => leg(a * side, v, 0.23)),
+      );
+    }
+    line(
+      ink,
+      0.92,
+      leg(-0.32, 0.404, 0.3),
+      leg(0, 0.404, 0.3),
+      leg(0.32, 0.404, 0.3),
+    );
+    part = front ? 'Boot_L' : 'Boot_R';
+    const y = 935 - heel,
+      x = ankle + (armed ? (front ? -3 : 4) : s * 3);
+    shell(white, [
+      [ankle, y - 55, depth - 5, 10, 11],
+      [ankle, y - 40, depth - 4, 10.6, 12],
+      [ankle, y - 28, depth, 11.2, 16],
+      [x, y - 15, depth + 10, 13, 26],
+      [x, y - 6, depth + 13, 13.8, 30],
+      [x, y - 3, depth + 13, 13.5, 29],
+    ]);
+    shell(ink, [
+      [x, y - 6, depth + 13, 13.9, 30.2],
+      [x, y - 2, depth + 13, 14, 30],
+      [x, y, depth + 13, 13, 29],
+      [x, y + 0.1, depth + 13, 0.1, 0.1],
+    ]);
+  }
+
+  function shaftX(y) {
+    return 147 + (861 - y) * 0.495;
+  }
+  if (armed) {
+    part = 'Longinus';
+    for (const s of [-1, 1]) {
+      const rows = Array.from({ length: 261 }, (_, i) => {
+        const y = 384 + (477 * i) / 260,
+          twist = (y - 384) * 0.139 + Math.max(0, y - 435) * 0.121;
+        const r =
+          (2.62 + 2.7 * Math.max(0, 1 - i / 34)) * Math.min(1, (260 - i) / 16);
+        return [
+          shaftX(y) + s * r * cos(twist),
+          y,
+          49 + s * r * sin(twist),
+          r,
+          r,
+        ];
+      });
+      const blade =
+        s < 0
+          ? [
+              [528, 41, 49, 0.05, 0.05],
+              [495, 103, 49, 3.6, 2],
+              [440, 222, 49, 5, 2.8],
+              [396, 299, 49, 5.6, 3],
+              [378, 329, 49, 7.2, 4],
+              [380, 349, 49, 4.9, 3],
+              [386, 370, 49, 4.4, 4],
+              [381, 378, 49, 5, 5],
+            ]
+          : [
+              [570, 61, 49, 0.05, 0.05],
+              [544, 117, 49, 3.7, 2],
+              [483, 241, 49, 5.2, 2.8],
+              [442, 324, 49, 5.8, 3],
+              [433, 354, 49, 7, 4],
+              [426, 360, 49, 12, 4],
+              [406, 365, 49, 18, 4],
+              [388, 370, 49, 11, 4],
+              [387, 376, 49, 6, 4],
+            ];
+      shell(0xb50d32, [...blade, ...rows.slice(0, 3)], 12);
+      surface(
+        0xb50d32,
+        12,
+        260,
+        (u, v) => {
+          const [x, y, z, r] = rows[Math.round(v * 260)];
+          return [
+            x + Math.max(0.05, r) * sin(u * 2 * PI),
+            y,
+            z + Math.max(0.05, r) * cos(u * 2 * PI),
+          ];
+        },
+        true,
       );
     }
   }
-  loft(c, [...smooth, rows.at(-1)], 20);
-}
-for (const s of [-1, 1]) {
-  for (let i = 0; i < 8; i++) {
-    const a = i * 0.232 - 0.26,
-      x = s * 0.476 * Math.cos(a),
-      z = -0.44 * Math.sin(a) - 0.043;
-    lock(i % 2 ? blue : 0x70aeda, [
-      [x * 0.62, 7.035, z * 0.55, 0.065, 0.062],
-      [x * 0.89, 6.822, z * 0.94, 0.104, 0.12],
-      [x, 6.49, z, 0.105, 0.121],
-      [x * 0.995, 6.21, z - 0.013, 0.097, 0.111],
-      [x * 1.076, 5.92 + 0.073 * Math.cos(i * 4), z + 0.05, 0.001, 0.001],
+
+  sculptHead();
+  function sculptHead() {
+    part = 'Face';
+    const profile = [
+      [319, 359, -2, 2, 2],
+      [319, 369, -2, 23, 22],
+      [319, 384, 0, 31, 29],
+      [319, 396, 0, 30.4, 29.6],
+      [319, 406, 1, 28, 27],
+      [319, 415, 3, 22, 22],
+      [319, 423, 7, 13, 14],
+      [319, 428, 11, 5, 6],
+      [319, 429, 12, 0.3, 1],
+    ];
+    const contours = Array.from({ length: 73 }, (_, i) =>
+      sample(profile, i / 72),
+    );
+    function face(x, y) {
+      let i = 1;
+      while (i < contours.length - 1 && contours[i][1] < y) i++;
+      const a = contours[i - 1],
+        b = contours[i];
+      const t = (y - a[1]) / (b[1] - a[1]);
+      const d = x - 319;
+      const nose = 3.5 * exp(-((d / 3.1) ** 2) - ((y - 407) / 5.6) ** 2);
+      const eyes =
+        1.15 * exp(-(((Math.abs(d) - 13) / 8) ** 2) - ((y - 398) / 5) ** 2);
+      return (
+        mix(a[2], b[2], t) +
+        mix(a[4], b[4], t) *
+          sqrt(Math.max(0, 1 - (d / mix(a[3], b[3], t)) ** 2)) +
+        nose -
+        eyes
+      );
+    }
+    surface(
+      skin,
+      80,
+      72,
+      (u, v) => {
+        const [cx, y, z, w, d] = sample(profile, v);
+        const a = 2 * PI * u,
+          x = cx + w * sin(a);
+        return [x, y, cos(a) > 0 ? face(x, y) : z + d * cos(a)];
+      },
+      true,
+    );
+    function detail(color, width, xy, lift = 0.3) {
+      line(color, width, ...xy.map(([x, y]) => [x, y, face(x, y) + lift]));
+    }
+    detail(0xa16b69, 0.29, [
+      [314.6, 415],
+      [317, 414.9],
+      [319, 415.2],
+      [321, 414.95],
+      [323.4, 415],
     ]);
+    oval(0xffc1b6, 319, 416.3, face(319, 416.3), 2.6, 0.44, 0.31);
+    part = 'Eyes';
+    for (const s of [-1, 1]) {
+      const cx = 319 + s * 13.35;
+      const lid = (u) =>
+        397.4 + 0.45 * (s < 0 ? u : 1 - u) - 2.25 * sin(PI * u);
+      const eyeX = (u) => cx + 16 * (u - 0.5);
+      surface(0xfff6f3, 32, 10, (u, v) => {
+        const x = eyeX(u),
+          y = lid(u) + 6.45 * sin(PI * u) ** 0.78 * v;
+        return [x, y, face(x, y) + 0.5];
+      });
+      function iris(color, x, y, w, h, lift) {
+        surface(color, 24, 12, (u, v) => {
+          const px = x + w * (2 * u - 1),
+            py = y + h * (2 * v - 1) * sqrt(4 * u * (1 - u));
+          return [px, py, face(px, py) + lift];
+        });
+      }
+      iris(0x3d1a2a, cx, 398.4, 3.7, 3.35, 0.69);
+      iris(0x84283e, cx, 398.8, 3.16, 2.65, 0.84);
+      iris(0xc25761, cx, 400.2, 2.4, 1.05, 0.97);
+      iris(0x251b30, cx, 397.85, 1.97, 2.53, 1.11);
+      iris(white, cx - 1.7, 397.1, 0.8, 0.75, 1.3);
+      iris(0xffd6c3, cx + 1.9, 399.7, 0.37, 0.36, 1.3);
+      detail(
+        0x322338,
+        0.75,
+        Array.from({ length: 13 }, (_, i) => [eyeX(i / 12), lid(i / 12)]),
+        1.12,
+      );
+      detail(
+        0x322338,
+        0.47,
+        [
+          [cx + s * 5, 396.2],
+          [cx + s * 8, 397.2],
+          [cx + s * 10, 396.1],
+        ],
+        1,
+      );
+      detail(
+        0x865564,
+        0.25,
+        [
+          [cx + s * 7.8, 397],
+          [cx + s * 6, 399.5],
+          [cx + s * 3.4, 401.5],
+        ],
+        0.65,
+      );
+      detail(
+        0x58718b,
+        0.55,
+        [
+          [cx - 7 * s, 389.7],
+          [cx, 388],
+          [cx + 7 * s, 389],
+        ],
+        0.6,
+      );
+    }
+
+    part = 'Hair';
+    oval(0x6894bf, 319, 394, -12, 38, 37, 29);
+    oval(0x95cef0, 319, 380, -6, 38, 26.7, 32);
+    // A rounded bob with an underlayer and finer tapered strands at the cheeks.
+    for (const s of [-1, 1]) {
+      for (let i = 0; i < 14; i++) {
+        const a = i * 0.153 - 0.4,
+          x = s * cos(a),
+          z = -sin(a);
+        const length = 423 + 5 * sin(3 * i + s) + 4 * z;
+        shell(
+          [0x87bee9, 0x96cff1, 0x7cb2dd][i % 3],
+          [
+            [319 + 12 * x, 357, 11 * z, 3, 3],
+            [319 + 29 * x, 371, 26 * z, 7, 7],
+            [319 + 35 * x, 390, 30 * z, 6.4, 7],
+            [319 + 33 * x, 408, 29 * z, 5, 6],
+            [319 + 26 * x, length, 25 * z + 5, 0.1, 0.1],
+          ],
+          14,
+        );
+      }
+      for (let i = 0; i < 4; i++) {
+        const x = 319 + s * (29 + i * 2.1);
+        shell(
+          0x9cd6f5,
+          [
+            [319 + s * 20, 366, 17, 2, 1],
+            [x, 382, 20, 4, 3],
+            [x, 398, 17, 3.5, 3],
+            [x - s * (13 - i), 417 + i * 2.2, 20, 0.05, 0.05],
+          ],
+          12,
+        );
+      }
+    }
+    for (let i = -6; i <= 6; i++) {
+      const x = i * 4.45,
+        curve = 2.6 * sin(i * 2.6),
+        z = 34 - 0.017 * x * x;
+      const end = 392 + 2.2 * cos(i * 1.85) + Math.max(0, Math.abs(i) - 4) * 3;
+      shell(
+        [0xa0dafa, 0x8dc8ef, 0x97cff4][(i + 6) % 3],
+        [
+          [319 + x * 0.29, 355, 6, 1.9, 1.7],
+          [319 + x * 0.63, 362, z * 0.62, 4, 3.2],
+          [319 + x * 0.95, 377, z * 0.97, 4.1, 3.6],
+          [319 + x + curve * 0.36, 385, z, 3.6, 2.8],
+          [319 + x + curve, end, z - 2, 0.08, 0.08],
+        ],
+        16,
+      );
+    }
+    part = 'Interface';
+    for (const s of [-1, 1]) {
+      oval(ink, 319 + s * 27, 373, 20, 3.9, 8, 3.1, s * 0.25);
+      oval(white, 319 + s * 27, 372, 21, 3.4, 7.6, 3, s * 0.25);
+      oval(ink, 319 + s * 27, 373, 24, 1.1, 4.3, 0.8, s * 0.25);
+      oval(red, 319 + s * 27, 371, 24.6, 0.84, 1.3, 0.5, s * 0.25);
+    }
   }
-  lock(blue, [
-    [0.23 * s, 7.056, 0.113, 0.042, 0.034],
-    [0.393 * s, 6.831, 0.227, 0.112, 0.132],
-    [0.431 * s, 6.558, 0.259, 0.098, 0.103],
-    [0.418 * s, 6.268, 0.242, 0.066, 0.067],
-    [0.362 * s, 6.002, 0.242, 0.001, 0.001],
-  ]);
-  lock(lightBlue, [
-    [0.255 * s, 6.992, 0.243, 0.077, 0.069],
-    [0.367 * s, 6.783, 0.307, 0.085, 0.098],
-    [0.378 * s, 6.53, 0.323, 0.055, 0.072],
-    [0.314 * s, 6.232, 0.315, 0.001, 0.001],
-  ]);
-  lock(blue, [
-    [0.078 * s, 7.107, 0.163, 0.075, 0.062],
-    [0.178 * s, 6.933, 0.348, 0.153, 0.101],
-    [0.26 * s, 6.72, 0.404, 0.124, 0.079],
-    [0.301 * s, 6.488, 0.385, 0.053, 0.042],
-    [0.334 * s, 6.345, 0.337, 0.001, 0.001],
-  ]);
-  lock(lightBlue, [
-    [0.012 * s, 7.09, 0.196, 0.047, 0.045],
-    [0.095 * s, 6.933, 0.392, 0.122, 0.08],
-    [0.154 * s, 6.725, 0.455, 0.103, 0.06],
-    [0.191 * s, 6.54, 0.448, 0.053, 0.036],
-    [0.238 * s, 6.423, 0.396, 0.001, 0.001],
-  ]);
-  lock(0x79b7df, [
-    [0.021 * s, 7.066, 0.183, 0.03, 0.04],
-    [0.034 * s, 6.908, 0.408, 0.107, 0.093],
-    [0.061 * s, 6.708, 0.475, 0.09, 0.069],
-    [0.063 * s, 6.535, 0.486, 0.052, 0.046],
-    [0.105 * s, 6.39, 0.441, 0.001, 0.001],
-  ]);
-}
-lock(0x90caed, [
-  [0.02, 7.063, 0.233, 0.064, 0.04],
-  [0.01, 6.87, 0.46, 0.094, 0.06],
-  [-0.021, 6.673, 0.518, 0.064, 0.049],
-  [0.008, 6.329, 0.464, 0.001, 0.001],
-]);
-part = 'Interface';
-for (const s of [-1, 1]) {
-  oval(ink, 0.366 * s, 7.013, 0.025, 0.128, 0.09, 0.193, -s * 0.68);
-  oval(white, 0.384 * s, 7.051, 0.037, 0.123, 0.105, 0.186, -s * 0.68);
-  oval(ink, 0.422 * s, 7.064, 0.163, 0.049, 0.029, 0.057, -s * 0.68);
-  oval(red, 0.423 * s, 7.072, 0.178, 0.029, 0.018, 0.044, -s * 0.68);
+
+  const body = new T.Group();
+  body.name = armed ? 'Rei Ayanami - Longinus' : 'Rei Ayanami';
+  for (const [name, list] of parts) {
+    const g = mergeGeometries(list);
+    if (!g.attributes.position.array.every(Number.isFinite))
+      throw Error(`Invalid vertices in ${name}`);
+    if (['Face', 'Eyes', 'Hair', 'Interface'].includes(name)) {
+      g.translate(-319, 393, 0).rotateZ(-0.32).translate(319, -393, 0);
+    }
+    g.translate(-305, 935, 0).scale(0.00278, 0.00278, 0.00278);
+    const normals = g.attributes.normal;
+    for (let i = 0; i < normals.count; i++) {
+      if (!normals.getX(i) && !normals.getY(i) && !normals.getZ(i))
+        normals.setXYZ(i, 0, 1, 0);
+    }
+    const material = new T.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: name === 'Longinus' ? 0.24 : 0.41,
+      metalness: name === 'Longinus' ? 0.27 : 0,
+    });
+    const mesh = new T.Mesh(g, material);
+    mesh.name = name;
+    body.add(mesh);
+  }
+  return body;
 }
 
-for (const [name, list] of parts) {
-  const mat = new T.MeshStandardMaterial({
-    vertexColors: true,
-    roughness: name === 'Suit' ? 0.38 : 0.64,
-  });
-  const g = mergeGeometries(list);
-  if (!g.attributes.position.array.every(Number.isFinite))
-    throw Error(`Invalid vertices in ${name}`);
-  g.scale(0.225, 0.225, 0.225);
-  const mesh = new T.Mesh(g, mat);
-  mesh.name = name;
-  body.add(mesh);
-}
 // GLTFExporter uses this browser interface for binary blob reads.
 globalThis.FileReader = class {
   async readAsArrayBuffer(blob) {
@@ -511,8 +652,15 @@ globalThis.FileReader = class {
     this.onloadend();
   }
 };
-const glb = await new GLTFExporter().parseAsync(body, { binary: true });
-await writeFile(
-  new URL('../public/models/rei.glb', import.meta.url),
-  new Uint8Array(glb),
-);
+for (const armed of [false, true]) {
+  const glb = await new GLTFExporter().parseAsync(figure(armed), {
+    binary: true,
+  });
+  await writeFile(
+    new URL(
+      `../public/models/rei${armed ? '-longinus' : ''}.glb`,
+      import.meta.url,
+    ),
+    new Uint8Array(glb),
+  );
+}

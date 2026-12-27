@@ -1,7 +1,6 @@
 import '@fontsource-variable/inter';
 import './App.css';
 import {
-  Aperture,
   ArrowLeftRight,
   Bookmark,
   Box,
@@ -39,10 +38,11 @@ import {
   gels,
   history,
   initial,
+  isRei,
+  longinus,
   type Preset,
   presets,
   ratios,
-  rei,
   type SceneConfig,
   valid,
 } from './scene';
@@ -192,11 +192,17 @@ function App() {
       const bytes =
         s.subject === 'Neutral'
           ? undefined
-          : s.subject === rei
-            ? await (await fetch('/models/rei.glb')).arrayBuffer()
+          : isRei(s.subject)
+            ? await (
+                await fetch(
+                  s.subject === longinus
+                    ? '/models/rei-longinus.glb'
+                    : '/models/rei.glb',
+                )
+              ).arrayBuffer()
             : await db.current?.get('models', s.subject);
       if (!bytes && s.subject !== 'Neutral') throw Error();
-      const next = await subject(bytes);
+      const next = await subject(bytes, isRei(s.subject));
       if (cancelled) {
         dispose(next);
         return;
@@ -377,7 +383,7 @@ function App() {
     <main class={`${focus ? 'focus' : ''} sheet-${focus ? 0 : sheet}`}>
       <header>
         <div class="brand">
-          <Aperture />
+          <img src="/logo.svg" alt="" />
           Lumina
         </div>
         <div class="switch">
@@ -451,7 +457,7 @@ function App() {
         <div class="subject-menu">
           <button type="button" class="glass" onClick={() => toggle('subject')}>
             <UserRound />
-            {s.subject}
+            {s.subject === longinus ? 'Rei — Longinus' : s.subject}
             <ChevronDown size={14} />
           </button>
           {menu === 'subject' && picker}
@@ -488,7 +494,7 @@ function App() {
           <RotateCcw />
         </button>
         <div
-          class={`toolbar glass ${!studio && s.subject === rei ? 'framing' : ''}`}
+          class={`toolbar glass ${!studio && isRei(s.subject) ? 'framing' : ''}`}
         >
           {studio ? (
             <>
@@ -522,7 +528,7 @@ function App() {
             </>
           ) : (
             <>
-              {s.subject === rei && (
+              {isRei(s.subject) && (
                 <Select
                   label="Framing"
                   value={s.camera.framing ?? 'Full body'}
