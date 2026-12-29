@@ -84,6 +84,8 @@ function App() {
   };
   const storageError = () =>
     notify('Local storage unavailable. Changes may not persist.');
+  const saveSession = () =>
+    db.current?.put('sessions', h.now, 'last').catch(storageError);
   const showLights = () => {
     setSheet(1);
     setMenu('');
@@ -171,13 +173,11 @@ function App() {
 
   useEffect(() => {
     if (!ready) return;
-    const save = () =>
-      db.current?.put('sessions', h.now, 'last').catch(storageError);
-    const timer = setTimeout(save, 500);
-    window.addEventListener('pagehide', save);
+    const timer = setTimeout(saveSession, 500);
+    window.addEventListener('pagehide', saveSession);
     return () => {
       clearTimeout(timer);
-      window.removeEventListener('pagehide', save);
+      window.removeEventListener('pagehide', saveSession);
     };
   }, [ready, h, s]);
 
@@ -210,6 +210,8 @@ function App() {
       }
       engine.current?.replace(next, s.subject);
       loaded.current = s.subject;
+      // A reload can follow a subject switch before the edit debounce fires.
+      if (ready && h.now.subject === s.subject) saveSession();
     }
     load()
       .catch(() => {
