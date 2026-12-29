@@ -134,6 +134,7 @@ function App() {
           })),
         );
         if (valid(last) && !h.canUndo) {
+          last.environment ??= 'dark';
           if (!builtIns.includes(last.subject) && !keys.includes(last.subject))
             last.subject = 'Neutral';
           Object.assign(h.now, last);

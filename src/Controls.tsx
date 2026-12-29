@@ -231,12 +231,33 @@ export function Inspector({
           );
         })}
       </section>
-      <section class="field">
-        Background
-        <Color
-          value={s.background}
-          set={(background) => edit({ background }, 'background')}
-        />
+      <section class="environment" aria-label="Environment">
+        <h2>Environment</h2>
+        <div class="switch">
+          {(['dark', 'limbo'] as const).map((environment) => (
+            <button
+              key={environment}
+              type="button"
+              aria-pressed={s.environment === environment}
+              onClick={() => {
+                if (s.environment !== environment) edit({ environment });
+              }}
+            >
+              {environment === 'dark' ? 'Dark Studio' : 'White Limbo'}
+            </button>
+          ))}
+        </div>
+        {s.environment === 'limbo' ? (
+          <span>Matte white cyclorama</span>
+        ) : (
+          <div class="field">
+            Background
+            <Color
+              value={s.background}
+              set={(background) => edit({ background }, 'background')}
+            />
+          </div>
+        )}
       </section>
     </div>
   );

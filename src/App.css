@@ -96,10 +96,12 @@ header {
   width: 28px;
   height: 28px;
 }
-.switch {
+:where(header) .switch {
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
+}
+.switch {
   padding: 3px;
   border-radius: 10px;
   background: #09090b;
@@ -327,6 +329,23 @@ h3 {
   opacity: 0.45;
 }
 .settings h2 svg {
+  color: var(--accent);
+}
+.environment {
+  display: grid;
+  gap: 12px;
+  color: var(--muted);
+  font-size: 13px;
+}
+:where(.environment) .switch button {
+  flex: 1;
+  padding-inline: 4px;
+  white-space: nowrap;
+}
+.environment > span {
+  line-height: 32px;
+}
+.environment .switch [aria-pressed="true"] {
   color: var(--accent);
 }
 .field {
@@ -606,7 +625,7 @@ main.focus {
     width: 22px;
     height: 22px;
   }
-  .switch {
+  header .switch {
     left: 55%;
   }
   .switch button {

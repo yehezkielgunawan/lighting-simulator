@@ -35,6 +35,24 @@ try {
       await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` });
   };
   await shot('portrait');
+  const canvas = page.locator('canvas');
+  const darkPortrait = await canvas.screenshot();
+  await button('White Limbo').click();
+  await shot('limbo-portrait');
+  assert.ok(
+    !(await canvas.screenshot()).equals(darkPortrait),
+    'Limbo changes the portrait',
+  );
+  await button('Studio').click();
+  await shot('limbo-studio');
+  const limboStudio = await canvas.screenshot();
+  await button('Dark Studio').click();
+  await shot('dark-studio');
+  assert.ok(
+    !(await canvas.screenshot()).equals(limboStudio),
+    'Limbo changes the studio',
+  );
+  await button('Portrait').click();
   const preview = () => page.locator('.preset img').first().getAttribute('src');
   const neutralThumb = await preview();
   const choose = async (name) => {
@@ -124,6 +142,8 @@ try {
     '#00E5FF',
   );
   await page.keyboard.press('Escape');
+  await button('White Limbo').click();
+  await shot('limbo-gels');
   const download = page.waitForEvent('download');
   await button('Export').click();
   assert.match((await download).suggestedFilename(), /\.png$/);
@@ -137,6 +157,20 @@ try {
       Promise.all(el.getAnimations().map((a) => a.finished)),
     );
   await shot('mobile-controls');
+  assert.equal(
+    await button('White Limbo').getAttribute('aria-pressed'),
+    'true',
+  );
+  await button('Dark Studio').click();
+  await button('White Limbo').click();
+  await shot('mobile-limbo');
+  await page.reload();
+  await page.locator('canvas[data-ready=true]').waitFor();
+  await button('Lights').click();
+  assert.equal(
+    await button('White Limbo').getAttribute('aria-pressed'),
+    'true',
+  );
   if (process.env.OFFLINE) {
     assert.equal(await page.locator('link[rel=manifest]').count(), 1);
     await page.evaluate(() => navigator.serviceWorker.ready);

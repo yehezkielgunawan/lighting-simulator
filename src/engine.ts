@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { createLimbo } from './environment';
 import {
   applyPreset,
   builtIns,
@@ -129,6 +130,8 @@ export function createEngine(canvas: HTMLCanvasElement, events: Events) {
   renderer.shadowMap.type = T.PCFShadowMap;
   const scene = new T.Scene();
   const bg = backdrop();
+  const limbo = createLimbo();
+  scene.add(limbo.group);
   const camera = new T.PerspectiveCamera(30, 1, 0.01, 100);
   const studio = new T.PerspectiveCamera(42, 1, 0.01, 100);
   studio.position.set(3.5, 2.6, 5.6);
@@ -138,7 +141,6 @@ export function createEngine(canvas: HTMLCanvasElement, events: Events) {
   orbit.enabled = false;
   const helpers = new T.Group();
   const grid = new T.GridHelper(16, 32, 0x66666a, 0x35353a);
-  grid.position.y = -0.58;
   helpers.add(grid);
   scene.add(helpers);
   const lamps: ReturnType<typeof lamp>[] = [];
@@ -178,7 +180,11 @@ export function createEngine(canvas: HTMLCanvasElement, events: Events) {
         : (s.camera.focal / 35) * 1.28 + 0.12) / s.camera.zoom,
     );
     camera.updateProjectionMatrix();
-    bg.paint(s.background);
+    limbo.group.visible = s.environment === 'limbo';
+    grid.position.y = limbo.group.visible
+      ? limbo.group.position.y + 0.001
+      : -0.58;
+    if (!limbo.group.visible) bg.paint(s.background);
     ambient.intensity = s.lights.every(
       (l) => !l.enabled || Math.abs(l.azimuth) >= 165,
     )
@@ -210,7 +216,7 @@ export function createEngine(canvas: HTMLCanvasElement, events: Events) {
   }
   function portrait(w: number, h: number, x = 0, y = 0) {
     helpers.visible = false;
-    scene.background = bg.map;
+    scene.background = limbo.group.visible ? null : bg.map;
     renderer.setViewport(x, y, w, h);
     renderer.render(scene, camera);
   }
@@ -277,6 +283,7 @@ export function createEngine(canvas: HTMLCanvasElement, events: Events) {
     }
     model = next;
     scene.add(model);
+    limbo.setFloorHeight(new T.Box3().setFromObject(model, true).min.y);
     let thumbs = gallery.get(name);
     if (!thumbs) {
       const base = initial();
@@ -445,6 +452,7 @@ export function createEngine(canvas: HTMLCanvasElement, events: Events) {
       if (model) dispose(model);
       for (const l of lamps) l.dispose();
       grid.dispose();
+      limbo.dispose();
       bg.map.dispose();
       renderer.dispose();
     },
