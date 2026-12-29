@@ -75,7 +75,9 @@ export const framing = {
   'Half body': { center: 0.163, height: 0.6 },
   Headshot: { center: 0.278, height: 0.338 },
 };
+export type Environment = 'dark' | 'limbo';
 export interface SceneConfig {
+  environment: Environment;
   subject: string;
   rotation: number;
   camera: {
@@ -100,6 +102,7 @@ export function initial(): SceneConfig {
   return applyPreset(
     {
       subject: 'Neutral',
+      environment: 'dark',
       rotation: 0,
       camera: { focal: 85, ratio: '4:5', zoom: 1 },
       lights: [],
@@ -131,9 +134,14 @@ export function polar(v: Vector3) {
 const hex = (x: string) => /^#[\da-f]{6}$/i.test(x);
 const range = (n: number, min: number, max: number) =>
   Number.isFinite(n) && n >= min && n <= max;
-export function valid(s: SceneConfig) {
+export function valid(
+  s: Omit<SceneConfig, 'environment'> & { environment?: unknown },
+) {
   return (
     !!s &&
+    (s.environment === undefined ||
+      s.environment === 'dark' ||
+      s.environment === 'limbo') &&
     typeof s.subject === 'string' &&
     typeof s.preset === 'string' &&
     Number.isFinite(s.rotation) &&

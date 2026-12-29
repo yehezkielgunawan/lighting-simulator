@@ -14,6 +14,34 @@ import { validateModel } from '../src/subjects';
 import 'fake-indexeddb/auto';
 import { store } from '../src/storage';
 
+test('environment survives sessions, presets and history', async () => {
+  const s = initial();
+  expect(s.environment).toBe('dark');
+  const h = history(s);
+  const limbo = h.edit({ ...s, environment: 'limbo' });
+  expect(valid(limbo)).toBe(true);
+  expect(applyPreset(limbo, presets[6]).environment).toBe('limbo');
+  expect(
+    applyPreset(limbo, { name: 'Custom', lights: s.lights }).environment,
+  ).toBe('limbo');
+  expect(h.undo()).toEqual(s);
+  expect(h.redo()).toEqual(limbo);
+  const db = await store();
+  await db.put('sessions', limbo, 'last');
+  db.close();
+  const reopened = await store();
+  expect(await reopened.get('sessions', 'last')).toEqual(limbo);
+  await reopened.delete('sessions', 'last');
+  reopened.close();
+});
+
+test('accepts legacy scenes but rejects unknown environments', () => {
+  const { environment, ...legacy } = initial();
+  expect(valid(legacy)).toBe(true);
+  expect(valid({ ...legacy, environment: 'outdoors' })).toBe(false);
+  expect(valid({ ...legacy, environment: null })).toBe(false);
+});
+
 test('switching presets never mutates originals or loses framing', () => {
   expect(presets).toHaveLength(8);
   expect(gels).toHaveLength(7);
