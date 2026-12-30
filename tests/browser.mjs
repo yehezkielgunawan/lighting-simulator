@@ -118,6 +118,41 @@ try {
   };
   await choose('Rei Ayanami');
   await shot('rei-full');
+  await button('Pose').click();
+  await button('Edit Pose').click();
+  const hand = page.getByLabel('Left hand', { exact: true });
+  await hand.waitFor({ state: 'visible' });
+  const before = await hand.boundingBox();
+  assert.ok(before);
+  const x = before.x + before.width / 2,
+    y = before.y + before.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 25, y - 38, { steps: 5 });
+  await page.mouse.up();
+  await shot('rei-edit');
+  assert.ok((await hand.boundingBox()).y < before.y - 30);
+  await page.getByTitle('Undo', { exact: true }).click();
+  await shot('rei-undo');
+  assert.ok(Math.abs((await hand.boundingBox()).y - before.y) < 1);
+  await button('Done').click();
+  assert.equal(await hand.count(), 0);
+  await button('Pose').click();
+  await button('Reaching').click();
+  await shot('rei-reaching');
+  await button('Pose').click();
+  assert.equal(await page.locator('.pose-grid img').count(), 10);
+  await shot('rei-library');
+  page.once('dialog', (dialog) => dialog.accept('Reach study'));
+  await button('Save As…').click();
+  await button('Reach study').waitFor();
+  await button('Reset Pose').click();
+  await button('Pose').click();
+  await button('My Poses').click();
+  await button('Reach study').click();
+  await button('Pose').click();
+  assert.equal(await button('Reaching').getAttribute('aria-pressed'), 'true');
+  await button('Reset Pose').click();
   assert.notEqual(
     (await preview()) === neutralThumb,
     true,
@@ -126,6 +161,7 @@ try {
   await page.getByLabel('Framing').selectOption('Headshot');
   await shot('rei-head');
   await choose('Rei Ayanami — Longinus');
+  assert.equal(await button('Pose').count(), 0);
   await shot('longinus-full');
   if (process.env.SHOTS) {
     for (const ratio of ['1:1', '3:2', '16:9', '9:16', '4:5']) {
@@ -255,6 +291,10 @@ try {
     await page.waitForFunction(
       () => document.querySelector('canvas')?.dataset.subject === 'Rei Ayanami',
     );
+    await button('Pose').click();
+    await button('My Poses').click();
+    await button('Reach study').click();
+    await shot('mobile-saved-pose');
     assert.equal(
       await button('Color gels').getAttribute('aria-pressed'),
       'true',

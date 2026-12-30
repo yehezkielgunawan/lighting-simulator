@@ -8,6 +8,7 @@ import {
   NearestFilter,
   type Object3D,
   RedFormat,
+  SkinnedMesh,
   Texture,
   Vector3,
 } from 'three';
@@ -36,6 +37,7 @@ export function validateModel(data: ArrayBuffer) {
 export function dispose(root: Object3D) {
   root.traverse((m) => {
     if (!(m instanceof Mesh)) return;
+    if (m instanceof SkinnedMesh) m.skeleton.dispose();
     m.geometry.dispose();
     for (const mat of [m.material].flat()) {
       for (const value of Object.values(mat))
@@ -68,11 +70,13 @@ export async function subject(data?: ArrayBuffer, anime = false) {
     data ?? (await (await fetch('/models/neutral.glb')).arrayBuffer());
   validateModel(bytes);
   const { scene } = await new GLTFLoader().parseAsync(bytes, '');
+  scene.updateMatrixWorld(true);
   const root = centerFigure(scene, anime);
   scene.traverse((m) => {
     if (m.type.endsWith('Light') || m.type.endsWith('Camera'))
       m.visible = false;
     if (m instanceof Mesh) {
+      if (anime && m instanceof SkinnedMesh) m.frustumCulled = false;
       m.castShadow = m.receiveShadow = true;
       if (anime && ['Hair', 'Face', 'Eyes'].includes(m.name)) {
         m.material.dispose();

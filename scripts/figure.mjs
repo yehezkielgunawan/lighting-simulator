@@ -27,5 +27,5 @@ async function prepare(source, output) {
   await io.write(path(`public/models/${output}`), figure);
 }
 
-await prepare('Rei_Studio_v2', 'rei');
+await prepare('Rei_White_Rigged', 'rei');
 await prepare('Rei_Longinus', 'rei-longinus');

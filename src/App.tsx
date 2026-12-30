@@ -29,6 +29,8 @@ import {
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Inspector, Select } from './Controls';
 import { createEngine } from './engine';
+import { PoseHandles, PoseMenu } from './PoseMenu';
+import { type Pose, relaxed, validPose } from './pose';
 import {
   applyPreset,
   builtIns,
@@ -43,6 +45,7 @@ import {
   type Preset,
   presets,
   ratios,
+  rei,
   type SceneConfig,
   valid,
 } from './scene';
@@ -54,6 +57,13 @@ function App() {
   const [s, setScene] = useState(h.now);
   const [selected, select] = useState(0);
   const [studio, setStudio] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [options, setOptions] = useState({
+    mirror: false,
+    lock: true,
+    limits: true,
+  });
+  const canPose = s.subject === rei && !studio;
   const [grid, setGrid] = useState(true);
   const [guides, setGuides] = useState(true);
   const [preview, setPreview] = useState(true);
@@ -64,9 +74,11 @@ function App() {
   const [message, notify] = useState('');
   const [error, setError] = useState('');
   const [saved, setSaved] = useState<Preset[]>([]);
+  const [library, setLibrary] = useState<{ name: string; pose: Pose }[]>([]);
   const [models, setModels] = useState<string[]>([]);
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
+  const posing = editing && canPose && !busy && !focus;
   const [update, setUpdate] = useState<ServiceWorker>();
   const canvas = useRef<HTMLCanvasElement>(null);
   const engine = useRef<ReturnType<typeof createEngine>>(undefined);
@@ -77,6 +89,10 @@ function App() {
   const toggle = (name: string) => setMenu((m) => (m === name ? '' : name));
   const edit = (patch: Partial<SceneConfig>, group?: string) =>
     setScene(h.edit({ ...h.now, ...patch }, group));
+  const changePose = (pose: Pose, group?: string) => edit({ pose }, group);
+  useEffect(() => {
+    if (!canPose) setEditing(false);
+  }, [canPose]);
   const apply = (p: Preset) => {
     edit(applyPreset(h.now, p));
     select(0);
@@ -122,11 +138,18 @@ function App() {
           return;
         }
         db.current = connection;
-        const [last, custom, keys] = await Promise.all([
+        const [last, custom, keys, poses] = await Promise.all([
           connection.get('sessions', 'last'),
           connection.getAll('presets'),
           connection.getAllKeys('models'),
+          connection.get('sessions', 'rei-poses'),
         ]);
+        if (Array.isArray(poses))
+          setLibrary(
+            poses.filter(
+              (p) => typeof p?.name === 'string' && validPose(p.pose),
+            ),
+          );
         setModels(keys.map(String));
         setSaved(
           custom.filter(valid).map((x) => ({
@@ -230,6 +253,7 @@ function App() {
 
   useLayoutEffect(() => {
     engine.current?.update({
+      posing,
       config: s,
       studio,
       selected: active,
@@ -237,13 +261,13 @@ function App() {
       guides,
       preview,
     });
-  }, [s, studio, active, grid, guides, preview, images, focus]);
+  }, [s, studio, active, grid, guides, preview, images, focus, posing]);
   useEffect(() => {
     function closeMenu(e: PointerEvent) {
       if (
         e.target instanceof Element &&
         !e.target.closest(
-          '.popover,.subject-menu,.preset,footer .section-title,nav',
+          '.popover,.subject-menu,.pose-menu,.preset,footer .section-title,nav',
         )
       )
         setMenu('');
@@ -254,6 +278,7 @@ function App() {
   useEffect(() => {
     function key(e: KeyboardEvent) {
       if (e.key === 'Escape') {
+        setEditing(false);
         setMenu('');
         setFocus(false);
         setSheet(0);
@@ -453,6 +478,13 @@ function App() {
             aria-label="Lighting preview"
           />
           {!studio && !focus && <div class="corners" />}
+          {posing && (
+            <PoseHandles
+              start={(key) => engine.current?.dragJoint(key, options)}
+              change={changePose}
+              end={h.end}
+            />
+          )}
         </div>
         {(!images.length || busy || error) && (
           <div class="status">{error || 'Loading subject…'}</div>
@@ -465,6 +497,61 @@ function App() {
           </button>
           {menu === 'subject' && picker}
         </div>
+        {canPose && loaded.current === rei && !busy && !focus && (
+          <div class="pose-menu">
+            <button
+              type="button"
+              class="glass"
+              aria-expanded={menu === 'pose'}
+              onClick={() => toggle('pose')}
+            >
+              Pose <ChevronDown size={14} />
+            </button>
+            {posing && (
+              <button
+                type="button"
+                class="primary"
+                onClick={() => {
+                  setEditing(false);
+                  setMenu('');
+                }}
+              >
+                Done
+              </button>
+            )}
+            {menu === 'pose' && (
+              <PoseMenu
+                library={library}
+                images={engine.current?.poseImages}
+                save={async (next) => {
+                  try {
+                    if (!db.current) throw Error();
+                    await db.current.put('sessions', next, 'rei-poses');
+                    setLibrary(next);
+                    return true;
+                  } catch {
+                    storageError();
+                    return false;
+                  }
+                }}
+                select={(pose) => {
+                  changePose(pose);
+                  setMenu('');
+                }}
+                pose={s.pose ?? relaxed}
+                editing={posing}
+                toggleEdit={() => {
+                  setEditing(!posing);
+                  setMenu('');
+                }}
+                options={options}
+                setOptions={setOptions}
+                change={changePose}
+                end={h.end}
+              />
+            )}
+          </div>
+        )}
         <input
           ref={file}
           hidden

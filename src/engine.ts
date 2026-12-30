@@ -1,6 +1,9 @@
 import * as T from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createLimbo } from './environment';
+import type { Handle } from './pose';
+import { createRig, type Pose, relaxed } from './pose';
+import { type Options, projectHandles, startDrag } from './poseControls';
 import {
   applyPreset,
   builtIns,
@@ -15,11 +18,13 @@ import {
   polar,
   position,
   presets,
+  rei,
   type SceneConfig,
 } from './scene';
 import { dispose, subject } from './subjects';
 
 export interface View {
+  posing?: boolean;
   config: SceneConfig;
   studio: boolean;
   selected: number;
@@ -148,6 +153,8 @@ export function createEngine(canvas: HTMLCanvasElement, events: Events) {
   const ambient = new T.AmbientLight(0xffffff, 0.045);
   scene.add(ambient);
   let model: T.Group | undefined;
+  let applyPose: ReturnType<typeof createRig> | undefined;
+  let currentPose: Pose | undefined;
   let view: View = {
     config: initial(),
     studio: false,
@@ -162,6 +169,11 @@ export function createEngine(canvas: HTMLCanvasElement, events: Events) {
     dead = false;
   function configure(s: SceneConfig) {
     if (model) model.rotation.y = T.MathUtils.degToRad(s.rotation);
+    const pose = s.pose ?? relaxed;
+    if (applyPose && currentPose !== pose) {
+      applyPose(pose);
+      currentPose = pose;
+    }
     const [x, y] = dimensions(s.camera.ratio);
     camera.aspect = x / y;
     camera.setFocalLength(s.camera.focal);
@@ -239,6 +251,7 @@ export function createEngine(canvas: HTMLCanvasElement, events: Events) {
     renderer.setScissorTest(false);
     if (!view.studio) {
       portrait(width, height);
+      if (view.posing && applyPose) projectHandles(canvas, model, camera);
       return;
     }
     helpers.visible = true;
@@ -285,6 +298,7 @@ export function createEngine(canvas: HTMLCanvasElement, events: Events) {
     portrait(w, h);
   }
   const gallery = new Map<string, string[]>();
+  const thumbnails = new WeakMap<Pose, string>();
   function replace(next: T.Group, name: string) {
     if (dead) {
       dispose(next);
@@ -295,7 +309,10 @@ export function createEngine(canvas: HTMLCanvasElement, events: Events) {
       dispose(model);
     }
     model = next;
+    applyPose = name === rei ? createRig(model) : undefined;
+    currentPose = undefined;
     scene.add(model);
+    model.updateMatrixWorld(true);
     limbo.setFloorHeight(new T.Box3().setFromObject(model, true).min.y);
     let thumbs = gallery.get(name);
     if (!thumbs) {
@@ -443,6 +460,35 @@ export function createEngine(canvas: HTMLCanvasElement, events: Events) {
   );
   return {
     replace,
+    poseImages(poses: Pose[]) {
+      if (!applyPose) return [];
+      const base = initial();
+      base.subject = rei;
+      base.camera.ratio = '4:5';
+      base.rotation = -18;
+      let changed = false;
+      try {
+        return poses.map((pose) => {
+          const cached = thumbnails.get(pose);
+          if (cached) return cached;
+          changed = true;
+          configure({ ...applyPreset(base, presets[1]), pose });
+          capture(160, 200);
+          const url = canvas.toDataURL('image/webp', 0.86);
+          thumbnails.set(pose, url);
+          return url;
+        });
+      } finally {
+        if (changed) {
+          configure(view.config);
+          resize();
+        }
+      }
+    },
+    dragJoint(key: Handle, options: Options) {
+      if (model && applyPose && currentPose)
+        return startDrag(model, camera, canvas, currentPose, key, options);
+    },
     update(next: View) {
       const switched =
         next.studio !== view.studio || (view.preview && !next.preview);

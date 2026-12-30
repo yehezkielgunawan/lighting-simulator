@@ -1,4 +1,5 @@
 import { MathUtils, Vector3 } from 'three';
+import { type Pose, validPose } from './pose';
 
 export const ratios = ['1:1', '4:5', '3:2', '16:9', '9:16'];
 export const focalLengths = [35, 50, 85, 135];
@@ -84,6 +85,7 @@ export const longinusFraming = {
 };
 export type Environment = 'dark' | 'limbo';
 export interface SceneConfig {
+  pose?: Pose;
   environment: Environment;
   subject: string;
   rotation: number;
@@ -142,10 +144,14 @@ const hex = (x: string) => /^#[\da-f]{6}$/i.test(x);
 const range = (n: number, min: number, max: number) =>
   Number.isFinite(n) && n >= min && n <= max;
 export function valid(
-  s: Omit<SceneConfig, 'environment'> & { environment?: unknown },
+  s: Omit<SceneConfig, 'environment' | 'pose'> & {
+    environment?: unknown;
+    pose?: unknown;
+  },
 ) {
   return (
     !!s &&
+    (s.pose === undefined || validPose(s.pose)) &&
     (s.environment === undefined ||
       s.environment === 'dark' ||
       s.environment === 'limbo') &&
