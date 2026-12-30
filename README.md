@@ -3,7 +3,7 @@
 A local-first, Three.js lighting playground for portraits. It requires WebGL 2.
 
 - **Portrait:** drag to rotate the subject, scroll or pinch to zoom, and choose a lens and crop. Export always saves a clean PNG from this camera.
-- **Studio:** drag a rectangular light to move it. Drag the background to orbit. The inset shows the portrait framing.
+- **Studio:** drag a rectangular light to move it. Drag the background to orbit. Scroll or pinch inside the preview to zoom the portrait and exported PNG. Outside the preview, zoom moves the Studio camera.
 - **Lighting:** choose a preset, adjust individual lights, or open Color gels for two-tone combinations. Softness approximates shadow filtering. The simulator does not predict camera exposure.
 - **Saved:** store a lighting setup independently of the subject and camera. Use Cmd/Ctrl+Z to undo, or add Shift to redo.
 - **Subject → Import GLB:** select a self-contained, uncompressed GLB 2.0 file under 50 MB. Use a front-facing model with its face toward +Z. Imported files and saved settings stay in this browser's IndexedDB. Clearing site data removes them.

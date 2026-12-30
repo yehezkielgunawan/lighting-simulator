@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
 
 const browser = await chromium.launch({
@@ -37,6 +38,53 @@ try {
   await shot('portrait');
   const canvas = page.locator('canvas');
   const darkPortrait = await canvas.screenshot();
+  async function exportPhoto() {
+    const pending = page.waitForEvent('download');
+    await button('Export').click();
+    return readFile(await (await pending).path());
+  }
+  const original = await exportPhoto();
+  await button('Studio').click();
+  const bounds = await canvas.boundingBox();
+  await page.mouse.move(bounds.x + 60, bounds.y + bounds.height - 100);
+  await page.mouse.wheel(0, -300);
+  await page.waitForFunction(
+    () => !document.querySelector('[title="Undo"]').disabled,
+  );
+  const zoomed = await exportPhoto();
+  assert.ok(!zoomed.equals(original), 'Studio preview zoom changes export');
+  await button('Portrait').click();
+  assert.ok((await exportPhoto()).equals(zoomed));
+  await button('Undo').click();
+  assert.ok((await exportPhoto()).equals(original));
+  await button('Redo').click();
+  assert.ok((await exportPhoto()).equals(zoomed));
+  await button('Undo').click();
+  await button('Studio').click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const mobile = await canvas.boundingBox();
+  const touch = await page.context().newCDPSession(page);
+  const pinch = (type, offsets) =>
+    touch.send('Input.dispatchTouchEvent', {
+      type,
+      touchPoints: offsets.map((offset, id) => ({
+        id,
+        x: mobile.x + offset,
+        y: mobile.y + mobile.height - 110,
+      })),
+    });
+  await pinch('touchStart', [45, 115]);
+  await pinch('touchMove', [35, 180]);
+  await pinch('touchEnd', []);
+  await touch.detach();
+  assert.ok(
+    !(await exportPhoto()).equals(original),
+    'Pinch stays with the preview across its edge',
+  );
+  await button('Portrait').click();
+  await page.setViewportSize({ width: 1366, height: 860 });
+  await button('Undo').click();
+  assert.ok((await exportPhoto()).equals(original));
   await button('White Limbo').click();
   await shot('limbo-portrait');
   assert.ok(
