@@ -12,7 +12,9 @@ The neutral subject uses [Lee Perry-Smith's head scan](public/models/LICENSE.md)
 
 In **Portrait → Rei Ayanami → Pose**, pick a starting pose or choose **Edit Pose**. Drag hands and feet to move them, elbows and knees to steer the bend, hips to shift weight, and head or torso to turn. Drag the background to change the viewing angle. Shift-drag vertically for depth or horizontally for head and torso tilt. Focus a handle and use arrow keys for small adjustments.
 
-Open **Pose controls** for mirroring, foot locking, rotation limits and grip. **Done** hides the handles; they never appear in PNG exports. **Save As…** keeps a copy in **My Poses** in this browser. **Reset Pose** returns to Relaxed without changing the lights or camera. Pilot is a seated pose without a seat or cockpit. Extreme adjustments can cause body parts to intersect.
+**Relaxed** starts with both arms down and feet apart. The previous default is **Extended Arm**. [Compare the six reference poses](docs/rei-poses.jpg). If a saved session restores the old stance, choose **Reset Pose** to try the new default without changing the lights or camera.
+
+Open **Pose controls** for mirroring, foot locking, rotation limits and grip. **Done** hides the handles; they never appear in PNG exports. **Save As…** keeps a copy in **My Poses** in this browser. Pilot is a seated pose without a seat or cockpit. Extreme adjustments can cause body parts to intersect.
 
 Run `pnpm run model:rei` to regenerate both GLBs from `assets/models/Rei_White_Rigged.glb` and `assets/models/Rei_Longinus.glb`. The generator shares duplicate PNGs within each model and keeps the original poses. Check the outputs with `pnpm run test:figure`. These are unofficial renditions. The character, costume and spear belong to their respective rights holders; the neutral scan's license does not cover them.
 
