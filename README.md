@@ -3,14 +3,14 @@
 A local-first, Three.js lighting playground for portraits. It requires WebGL 2.
 
 - **Portrait:** drag to rotate the subject, scroll or pinch to zoom, and choose a lens and crop. Export always saves a clean PNG from this camera.
-- **Studio:** drag a rectangular light to move it. Drag the background to orbit. The inset shows the portrait framing.
+- **Studio:** drag a rectangular light to move it. Drag the background to orbit. Scroll or pinch inside the preview to zoom the portrait and exported PNG. Outside the preview, zoom moves the Studio camera.
 - **Lighting:** choose a preset, adjust individual lights, or open Color gels for two-tone combinations. Softness approximates shadow filtering. The simulator does not predict camera exposure.
 - **Saved:** store a lighting setup independently of the subject and camera. Use Cmd/Ctrl+Z to undo, or add Shift to redo.
 - **Subject → Import GLB:** select a self-contained, uncompressed GLB 2.0 file under 50 MB. Use a front-facing model with its face toward +Z. Imported files and saved settings stay in this browser's IndexedDB. Clearing site data removes them.
 
-The neutral subject uses [Lee Perry-Smith's head scan](public/models/LICENSE.md) under CC BY 3.0. Open the subject picker and select **Rei Ayanami** for the Studio v2 standing pose or **Rei Ayanami — Longinus** for the two-handed spear pose. Both retain the model's textured face, hair and suit materials. Full body includes the entire spear; three-quarter, half body and headshot stay centered on Rei. Lumina remembers your last subject locally.
+The neutral subject uses [Lee Perry-Smith's head scan](public/models/LICENSE.md) under CC BY 3.0. Open the subject picker and select **Rei Ayanami** for the Studio v2 standing pose or **Rei Ayanami — Longinus** for the spear pose. Both retain the model's textured face, hair and suit materials. Full body includes the entire spear at default zoom; three-quarter, half body and headshot stay centered on Rei. Lumina remembers your last subject locally.
 
-Run `pnpm run model:rei` to regenerate both static GLBs from `assets/models/Rei_Studio_v2.glb` and the spear extracted from the previous figure (`assets/models/Longinus.glb`). The generator shares duplicate PNGs and bakes the Longinus pose into the geometry. Its joint positions depend on the Studio v2 mesh names and dimensions. Check the outputs with `pnpm run test:figure`. These are unofficial renditions. The character, costume and spear belong to their respective rights holders; the neutral scan's license does not cover them.
+Run `pnpm run model:rei` to regenerate both static GLBs from `assets/models/Rei_Studio_v2.glb` and `assets/models/Rei_Longinus.glb`. The generator shares duplicate PNGs within each model and keeps the original poses. Check the outputs with `pnpm run test:figure`. These are unofficial renditions. The character, costume and spear belong to their respective rights holders; the neutral scan's license does not cover them.
 
 The [aperture mark](public/logo.svg) and [horizontal wordmark](public/wordmark.svg) are designed for dark backgrounds. The [social card](public/og-image.png) is a static 1200 × 630 PNG from [Yehez Image Studio](https://og-image-rev.yehezgun.com/) with the Lumina icon. When refreshing it, use the title and description from `rsbuild.config.ts` and the published `https://lumina.yehezgun.com/icon-512.png` as the logo.
 

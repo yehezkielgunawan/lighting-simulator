@@ -75,6 +75,13 @@ export const framing = {
   'Half body': { center: 0.163, height: 0.6 },
   Headshot: { center: 0.278, height: 0.338 },
 };
+// With body height normalized to 1, the lance extends from -0.58 to 0.86.
+// Allow for its forward tilt at 35 mm and center close crops on the face.
+export const longinusFraming = {
+  ...framing,
+  'Full body': { center: 0.14, height: 1.82 },
+  Headshot: { center: 0.335, height: 0.338 },
+};
 export type Environment = 'dark' | 'limbo';
 export interface SceneConfig {
   environment: Environment;

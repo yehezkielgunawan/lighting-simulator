@@ -1,4 +1,5 @@
 import { expect, test } from '@rstest/core';
+import { BoxGeometry, Group, Mesh } from 'three';
 import {
   applyPreset,
   dimensions,
@@ -10,9 +11,24 @@ import {
   presets,
   valid,
 } from '../src/scene';
-import { validateModel } from '../src/subjects';
+import { centerFigure, validateModel } from '../src/subjects';
 import 'fake-indexeddb/auto';
 import { store } from '../src/storage';
+
+test('Longinus scales to body height and rotates around the authored body axis', () => {
+  const scene = new Group();
+  const body = new Mesh(new BoxGeometry(0.5, 1.6, 0.4));
+  body.position.set(0.05, 0.8, 0.09);
+  const spear = new Mesh(new BoxGeometry(0.1, 2.3, 0.1));
+  spear.name = 'Longinus_|_Lance001';
+  spear.position.set(0.4, 1.15, 0.25);
+  scene.add(body, spear);
+  const root = centerFigure(scene, true);
+  expect(root.scale.y).toBeCloseTo(1 / 1.6);
+  expect(scene.position.x).toBe(0);
+  expect(scene.position.z).toBe(0);
+  expect(scene.position.y).toBeCloseTo(-0.8);
+});
 
 test('environment survives sessions, presets and history', async () => {
   const s = initial();

@@ -11,6 +11,7 @@ import {
   isRei,
   type Light,
   longinus,
+  longinusFraming,
   polar,
   position,
   presets,
@@ -166,8 +167,8 @@ export function createEngine(canvas: HTMLCanvasElement, events: Events) {
     camera.setFocalLength(s.camera.focal);
     const crop = s.camera.framing ?? 'Full body';
     const frame =
-      s.subject === longinus && crop === 'Full body'
-        ? { center: 0.15, height: Math.max(1.85, 1.16 / camera.aspect) }
+      s.subject === longinus
+        ? longinusFraming[crop]
         : isRei(s.subject)
           ? framing[crop]
           : undefined;
@@ -220,6 +221,19 @@ export function createEngine(canvas: HTMLCanvasElement, events: Events) {
     renderer.setViewport(x, y, w, h);
     renderer.render(scene, camera);
   }
+  function getPreviewRect() {
+    const h = Math.min(height * 0.33, 190, (width * 0.38) / camera.aspect);
+    return { x: 16, y: 60, w: h * camera.aspect, h };
+  }
+  function inPreview(e: MouseEvent) {
+    if (!view.studio || !view.preview) return false;
+    const bounds = canvas.getBoundingClientRect();
+    const { x, y, w, h } = getPreviewRect();
+    const dx = e.clientX - bounds.left - x;
+    // The renderer measures the inset from the bottom of the canvas.
+    const dy = bounds.bottom - e.clientY - y;
+    return dx >= 0 && dx < w && dy >= 0 && dy < h;
+  }
   function draw() {
     if (!model || dead) return;
     renderer.setScissorTest(false);
@@ -241,11 +255,10 @@ export function createEngine(canvas: HTMLCanvasElement, events: Events) {
     renderer.setViewport(0, 0, width, height);
     renderer.render(scene, studio);
     if (view.preview) {
-      const h = Math.min(height * 0.33, 190, (width * 0.38) / camera.aspect),
-        w = h * camera.aspect;
-      renderer.setScissor(16, 60, w, h);
+      const { x, y, w, h } = getPreviewRect();
+      renderer.setScissor(x, y, w, h);
       renderer.setScissorTest(true);
-      portrait(w, h, 16, 60);
+      portrait(w, h, x, y);
       renderer.setScissorTest(false);
     }
   }
@@ -329,7 +342,11 @@ export function createEngine(canvas: HTMLCanvasElement, events: Events) {
   }
   function down(e: PointerEvent) {
     if (e.button !== 0 || drag >= 0) return;
-    if (view.studio) {
+    if (view.studio && (pointers.size || (e.isPrimary && inPreview(e)))) {
+      // Keep the entire pinch with the camera that received the first touch.
+      e.stopImmediatePropagation();
+    } else if (view.studio) {
+      if (!e.isPrimary) return;
       point(e);
       const markers = lamps.map((l) => l.marker);
       const hit = ray.intersectObjects(markers, false)[0];
@@ -369,11 +386,11 @@ export function createEngine(canvas: HTMLCanvasElement, events: Events) {
           },
           'drag',
         );
-    } else if (!view.studio) {
+    } else {
       const other = [...pointers.values()].find((p) => p !== old);
       if (other)
         zoom(next.distanceTo(other) / Math.max(1, old.distanceTo(other)));
-      else
+      else if (!view.studio)
         events.change(
           { rotation: view.config.rotation + (next.x - old.x) * 0.5 },
           'rotate',
@@ -381,7 +398,11 @@ export function createEngine(canvas: HTMLCanvasElement, events: Events) {
     }
     pointers.set(e.pointerId, next);
   }
-  function end() {
+  function end(e?: PointerEvent) {
+    if (e && view.studio && drag < 0 && pointers.has(e.pointerId)) {
+      pointers.delete(e.pointerId);
+      if (pointers.size) return;
+    }
     pointers.clear();
     drag = -1;
     orbit.enabled = view.studio;
@@ -389,8 +410,9 @@ export function createEngine(canvas: HTMLCanvasElement, events: Events) {
   }
   let wheelTimer: number;
   function wheel(e: WheelEvent) {
-    if (!view.studio) {
+    if (!view.studio || inPreview(e)) {
       e.preventDefault();
+      e.stopImmediatePropagation();
       zoom(Math.exp(-e.deltaY * 0.001));
       clearTimeout(wheelTimer);
       wheelTimer = window.setTimeout(events.end, 200);
@@ -422,7 +444,8 @@ export function createEngine(canvas: HTMLCanvasElement, events: Events) {
   return {
     replace,
     update(next: View) {
-      const switched = next.studio !== view.studio;
+      const switched =
+        next.studio !== view.studio || (view.preview && !next.preview);
       view = next;
       if (switched) end();
       configure(view.config);
