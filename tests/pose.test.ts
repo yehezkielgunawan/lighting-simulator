@@ -37,7 +37,7 @@ test('presets solve from rest, including after unreachable targets', () => {
   const apply = createRig(root);
   const point = (id: string) =>
     root.getObjectByName(id)?.getWorldPosition(new Vector3()) as Vector3;
-  expect(Object.keys(poses)).toHaveLength(10);
+  expect(Object.keys(poses)).toHaveLength(13);
   for (const pose of Object.values(poses)) {
     expect(valid({ ...initial(), pose })).toBe(true);
     apply(pose);
@@ -51,6 +51,37 @@ test('presets solve from rest, including after unreachable targets', () => {
   );
   apply(poses.Reaching);
   expect(point('handL').y).toBeGreaterThan(point('forearmL').y);
+});
+
+test('Relaxed has a wide stance with lowered hands and retains the previous pose separately', () => {
+  expect(relaxed.footL[0] - relaxed.footR[0]).toBeGreaterThan(0.32);
+  expect(Math.max(relaxed.handL[1], relaxed.handR[1])).toBeLessThan(0.9);
+  expect(poses['Extended Arm'].handR).toEqual([-0.455, 1.055, 0.105]);
+});
+
+test('the reference poses reach their planted ankles and wrist targets', () => {
+  const model = rig(),
+    apply = createRig(model);
+  for (const name of [
+    'Relaxed',
+    'Walking',
+    'Looking Back',
+    'Hands Clasped',
+    'Contemplation',
+    'Three-Quarter',
+  ]) {
+    const pose = poses[name];
+    apply(pose);
+    for (const joint of ['footL', 'footR', 'handL', 'handR'] as const) {
+      const p = model
+        .getObjectByName(joint)
+        ?.getWorldPosition(new Vector3()) as Vector3;
+      expect(
+        p.distanceTo(new Vector3(...pose[joint])),
+        `${name}: ${joint}`,
+      ).toBeLessThan(0.001);
+    }
+  }
 });
 
 test('legacy scenes load but malformed joint targets are rejected', () => {

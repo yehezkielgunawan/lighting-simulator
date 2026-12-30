@@ -141,7 +141,7 @@ try {
   await button('Reaching').click();
   await shot('rei-reaching');
   await button('Pose').click();
-  assert.equal(await page.locator('.pose-grid img').count(), 10);
+  assert.equal(await page.locator('.pose-grid img').count(), 13);
   await shot('rei-library');
   page.once('dialog', (dialog) => dialog.accept('Reach study'));
   await button('Save As…').click();
@@ -152,6 +152,15 @@ try {
   await button('Reach study').click();
   await button('Pose').click();
   assert.equal(await button('Reaching').getAttribute('aria-pressed'), 'true');
+  await button('Reset Pose').click();
+  await button('Pose').click();
+  assert.equal(await button('Relaxed').getAttribute('aria-pressed'), 'true');
+  await button('Extended Arm').click();
+  await button('Pose').click();
+  assert.equal(
+    await button('Extended Arm').getAttribute('aria-pressed'),
+    'true',
+  );
   await button('Reset Pose').click();
   assert.notEqual(
     (await preview()) === neutralThumb,
