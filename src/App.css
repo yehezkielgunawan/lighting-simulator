@@ -189,6 +189,68 @@ canvas:active {
   top: 20px;
   left: 20px;
 }
+.pose-menu {
+  position: absolute;
+  left: 20px;
+  top: 62px;
+  display: flex;
+  gap: 6px;
+}
+.pose-panel {
+  width: min(258px, 95cqw);
+  max-height: calc(100cqh - 115px);
+  overscroll-behavior: contain;
+}
+.pose-panel label,
+.pose-panel p {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 6px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.pose-panel p {
+  color: var(--muted);
+}
+.pose-panel input {
+  accent-color: var(--accent);
+}
+:where(.pose-panel) input[type="range"] {
+  flex: 1;
+  min-width: 0;
+}
+.pose-handles {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.pose-handles button[data-joint] {
+  position: absolute;
+  visibility: hidden;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: move;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 50%;
+  translate: -50% -50%;
+  background: transparent;
+}
+.pose-handles button::after {
+  content: "";
+  width: 12px;
+  height: 12px;
+  background: #202023bb;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  box-shadow: 0 1px 5px #000;
+}
+.pose-handles button:is(:hover, :focus-visible, :active)::after {
+  background: var(--accent);
+}
 .subject-menu button.glass {
   max-width: 200px;
   overflow: hidden;
@@ -645,6 +707,10 @@ main.focus {
   .subject-menu {
     left: 10px;
     top: 10px;
+  }
+  .pose-menu {
+    left: 10px;
+    top: 52px;
   }
   .expand {
     right: 10px;

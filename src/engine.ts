@@ -1,7 +1,9 @@
 import * as T from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createLimbo } from './environment';
+import type { Handle } from './pose';
 import { createRig, type Pose, relaxed } from './pose';
+import { type Options, projectHandles, startDrag } from './poseControls';
 import {
   applyPreset,
   builtIns,
@@ -22,6 +24,7 @@ import {
 import { dispose, subject } from './subjects';
 
 export interface View {
+  posing?: boolean;
   config: SceneConfig;
   studio: boolean;
   selected: number;
@@ -248,6 +251,7 @@ export function createEngine(canvas: HTMLCanvasElement, events: Events) {
     renderer.setScissorTest(false);
     if (!view.studio) {
       portrait(width, height);
+      if (view.posing && applyPose) projectHandles(canvas, model, camera);
       return;
     }
     helpers.visible = true;
@@ -455,6 +459,10 @@ export function createEngine(canvas: HTMLCanvasElement, events: Events) {
   );
   return {
     replace,
+    dragJoint(key: Handle, options: Options) {
+      if (model && applyPose && currentPose)
+        return startDrag(model, camera, canvas, currentPose, key, options);
+    },
     update(next: View) {
       const switched =
         next.studio !== view.studio || (view.preview && !next.preview);

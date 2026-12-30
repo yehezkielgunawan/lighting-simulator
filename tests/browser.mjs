@@ -118,6 +118,25 @@ try {
   };
   await choose('Rei Ayanami');
   await shot('rei-full');
+  await button('Pose').click();
+  await button('Edit Pose').click();
+  const hand = page.getByLabel('Left hand', { exact: true });
+  await hand.waitFor({ state: 'visible' });
+  const before = await hand.boundingBox();
+  assert.ok(before);
+  const x = before.x + before.width / 2,
+    y = before.y + before.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 25, y - 38, { steps: 5 });
+  await page.mouse.up();
+  await shot('rei-edit');
+  assert.ok((await hand.boundingBox()).y < before.y - 30);
+  await page.getByTitle('Undo', { exact: true }).click();
+  await shot('rei-undo');
+  assert.ok(Math.abs((await hand.boundingBox()).y - before.y) < 1);
+  await button('Done').click();
+  assert.equal(await hand.count(), 0);
   assert.notEqual(
     (await preview()) === neutralThumb,
     true,

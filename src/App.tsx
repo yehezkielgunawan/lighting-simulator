@@ -29,6 +29,8 @@ import {
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Inspector, Select } from './Controls';
 import { createEngine } from './engine';
+import { PoseHandles, PoseMenu } from './PoseMenu';
+import { type Pose, relaxed } from './pose';
 import {
   applyPreset,
   builtIns,
@@ -43,6 +45,7 @@ import {
   type Preset,
   presets,
   ratios,
+  rei,
   type SceneConfig,
   valid,
 } from './scene';
@@ -54,6 +57,13 @@ function App() {
   const [s, setScene] = useState(h.now);
   const [selected, select] = useState(0);
   const [studio, setStudio] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [options, setOptions] = useState({
+    mirror: false,
+    lock: true,
+    limits: true,
+  });
+  const canPose = s.subject === rei && !studio;
   const [grid, setGrid] = useState(true);
   const [guides, setGuides] = useState(true);
   const [preview, setPreview] = useState(true);
@@ -67,6 +77,7 @@ function App() {
   const [models, setModels] = useState<string[]>([]);
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
+  const posing = editing && canPose && !busy && !focus;
   const [update, setUpdate] = useState<ServiceWorker>();
   const canvas = useRef<HTMLCanvasElement>(null);
   const engine = useRef<ReturnType<typeof createEngine>>(undefined);
@@ -77,6 +88,10 @@ function App() {
   const toggle = (name: string) => setMenu((m) => (m === name ? '' : name));
   const edit = (patch: Partial<SceneConfig>, group?: string) =>
     setScene(h.edit({ ...h.now, ...patch }, group));
+  const changePose = (pose: Pose, group?: string) => edit({ pose }, group);
+  useEffect(() => {
+    if (!canPose) setEditing(false);
+  }, [canPose]);
   const apply = (p: Preset) => {
     edit(applyPreset(h.now, p));
     select(0);
@@ -230,6 +245,7 @@ function App() {
 
   useLayoutEffect(() => {
     engine.current?.update({
+      posing,
       config: s,
       studio,
       selected: active,
@@ -237,13 +253,13 @@ function App() {
       guides,
       preview,
     });
-  }, [s, studio, active, grid, guides, preview, images, focus]);
+  }, [s, studio, active, grid, guides, preview, images, focus, posing]);
   useEffect(() => {
     function closeMenu(e: PointerEvent) {
       if (
         e.target instanceof Element &&
         !e.target.closest(
-          '.popover,.subject-menu,.preset,footer .section-title,nav',
+          '.popover,.subject-menu,.pose-menu,.preset,footer .section-title,nav',
         )
       )
         setMenu('');
@@ -254,6 +270,7 @@ function App() {
   useEffect(() => {
     function key(e: KeyboardEvent) {
       if (e.key === 'Escape') {
+        setEditing(false);
         setMenu('');
         setFocus(false);
         setSheet(0);
@@ -453,6 +470,13 @@ function App() {
             aria-label="Lighting preview"
           />
           {!studio && !focus && <div class="corners" />}
+          {posing && (
+            <PoseHandles
+              start={(key) => engine.current?.dragJoint(key, options)}
+              change={changePose}
+              end={h.end}
+            />
+          )}
         </div>
         {(!images.length || busy || error) && (
           <div class="status">{error || 'Loading subject…'}</div>
@@ -465,6 +489,44 @@ function App() {
           </button>
           {menu === 'subject' && picker}
         </div>
+        {canPose && !busy && !focus && (
+          <div class="pose-menu">
+            <button
+              type="button"
+              class="glass"
+              aria-expanded={menu === 'pose'}
+              onClick={() => toggle('pose')}
+            >
+              Pose <ChevronDown size={14} />
+            </button>
+            {posing && (
+              <button
+                type="button"
+                class="primary"
+                onClick={() => {
+                  setEditing(false);
+                  setMenu('');
+                }}
+              >
+                Done
+              </button>
+            )}
+            {menu === 'pose' && (
+              <PoseMenu
+                pose={s.pose ?? relaxed}
+                editing={posing}
+                toggleEdit={() => {
+                  setEditing(!posing);
+                  setMenu('');
+                }}
+                options={options}
+                setOptions={setOptions}
+                change={changePose}
+                end={h.end}
+              />
+            )}
+          </div>
+        )}
         <input
           ref={file}
           hidden
