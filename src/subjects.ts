@@ -68,20 +68,7 @@ export async function subject(data?: ArrayBuffer, anime = false) {
     data ?? (await (await fetch('/models/neutral.glb')).arrayBuffer());
   validateModel(bytes);
   const { scene } = await new GLTFLoader().parseAsync(bytes, '');
-  const box = new Box3();
-  if (anime) {
-    // Keep portrait framing and rotation centered on the body in either pose.
-    scene.traverse((m) => {
-      if (m instanceof Mesh && m.name !== 'Longinus') box.expandByObject(m);
-    });
-  } else box.setFromObject(scene);
-  const size = box.getSize(new Vector3());
-  if (!Number.isFinite(size.length()) || size.y < 1e-6) {
-    dispose(scene);
-    throw Error('Model has no visible geometry.');
-  }
-  const scale = 1 / size.y;
-  const root = new Group();
+  const root = centerFigure(scene, anime);
   scene.traverse((m) => {
     if (m.type.endsWith('Light') || m.type.endsWith('Camera'))
       m.visible = false;
@@ -99,7 +86,31 @@ export async function subject(data?: ArrayBuffer, anime = false) {
       }
     }
   });
-  scene.position.sub(box.getCenter(new Vector3()));
+  return root;
+}
+
+export function centerFigure(scene: Group, anime: boolean) {
+  const box = new Box3();
+  let armed = false;
+  if (anime) {
+    // Keep portrait framing and rotation centered on the body in either pose.
+    scene.traverse((m) => {
+      if (!(m instanceof Mesh)) return;
+      if (m.name.startsWith('Longinus')) armed = true;
+      else box.expandByObject(m);
+    });
+  } else box.setFromObject(scene);
+  const size = box.getSize(new Vector3());
+  if (!Number.isFinite(size.length()) || size.y < 1e-6) {
+    dispose(scene);
+    throw Error('Model has no visible geometry.');
+  }
+  const scale = 1 / size.y;
+  const root = new Group();
+  const center = box.getCenter(new Vector3());
+  // The extended grip shifts the bounds away from the authored torso axis.
+  if (armed) center.x = center.z = 0;
+  scene.position.sub(center);
   root.add(scene);
   root.scale.setScalar(scale);
   root.position.y = -0.08;

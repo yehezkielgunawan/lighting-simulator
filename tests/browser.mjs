@@ -127,6 +127,20 @@ try {
   await shot('rei-head');
   await choose('Rei Ayanami — Longinus');
   await shot('longinus-full');
+  if (process.env.SHOTS) {
+    for (const ratio of ['1:1', '3:2', '16:9', '9:16', '4:5']) {
+      await page.getByLabel('Aspect ratio').selectOption(ratio);
+      for (const crop of [
+        'Headshot',
+        'Half body',
+        'Three-quarter',
+        'Full body',
+      ]) {
+        await page.getByLabel('Framing').selectOption(crop);
+        await shot(`lance-${ratio.replace(':', '-')}-${crop}`);
+      }
+    }
+  }
   await button('Three-point').click();
   await page.getByLabel('Framing').selectOption('Half body');
   await shot('longinus-half');

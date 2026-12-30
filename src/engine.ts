@@ -11,6 +11,7 @@ import {
   isRei,
   type Light,
   longinus,
+  longinusFraming,
   polar,
   position,
   presets,
@@ -166,8 +167,8 @@ export function createEngine(canvas: HTMLCanvasElement, events: Events) {
     camera.setFocalLength(s.camera.focal);
     const crop = s.camera.framing ?? 'Full body';
     const frame =
-      s.subject === longinus && crop === 'Full body'
-        ? { center: 0.15, height: Math.max(1.85, 1.16 / camera.aspect) }
+      s.subject === longinus
+        ? longinusFraming[crop]
         : isRei(s.subject)
           ? framing[crop]
           : undefined;
