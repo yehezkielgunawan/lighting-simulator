@@ -1,4 +1,4 @@
-import { MathUtils, type Object3D, Quaternion, Vector3 } from 'three';
+import { Euler, MathUtils, type Object3D, Quaternion, Vector3 } from 'three';
 
 type XYZ = [number, number, number];
 export const handles = [
@@ -15,7 +15,24 @@ export const handles = [
   'chest',
 ] as const;
 export type Handle = (typeof handles)[number];
-export type Pose = Record<Handle, XYZ> & { curlL: number; curlR: number };
+const articulated = [
+  'hips',
+  'neck',
+  'clavicleL',
+  'clavicleR',
+  'handL',
+  'handR',
+  'footL',
+  'footR',
+] as const;
+type Angles = Partial<
+  Record<(typeof articulated)[number], readonly [number, number, number]>
+>;
+export type Pose = Record<Handle, XYZ> & {
+  curlL: number;
+  curlR: number;
+  angles?: Angles;
+};
 
 // Model-space targets in metres. Elbows and knees are pole points;
 // head and chest are XYZ angles in degrees.
@@ -114,6 +131,17 @@ export function validPose(value: unknown): value is Pose {
   const p = value as Pose;
   return (
     !!p &&
+    (p.angles === undefined ||
+      (p.angles !== null &&
+        typeof p.angles === 'object' &&
+        !Array.isArray(p.angles) &&
+        Object.entries(p.angles).every(
+          ([key, v]) =>
+            articulated.some((k) => k === key) &&
+            Array.isArray(v) &&
+            v.length === 3 &&
+            v.every((n) => Number.isFinite(n) && Math.abs(n) <= 180),
+        ))) &&
     handles.every(
       (k) =>
         Array.isArray(p[k]) &&
@@ -186,14 +214,33 @@ export function createRig(model: Object3D) {
     b,
     q: b.quaternion.clone(),
   }));
-  const feet = ['L', 'R'].map((side) =>
-    bone(`foot${side}`)
-      .getWorldQuaternion(new Quaternion())
-      .premultiply(root.getWorldQuaternion(new Quaternion()).invert()),
+  // End orientations are relative to the bind pose in model space, so
+  // elbow bends and the user's view rotation cannot twist a planted hand.
+  const bind = new Map(
+    ['footL', 'footR', 'handL', 'handR'].map((name) => [
+      name,
+      bone(name)
+        .getWorldQuaternion(new Quaternion())
+        .premultiply(root.getWorldQuaternion(new Quaternion()).invert()),
+    ]),
   );
+  function rotation([x, y, z]: readonly number[]) {
+    return new Quaternion().setFromEuler(
+      new Euler(
+        MathUtils.degToRad(x),
+        MathUtils.degToRad(y),
+        MathUtils.degToRad(z),
+        'YXZ',
+      ),
+    );
+  }
   return (p: Pose) => {
     for (const { b, q } of rest) b.quaternion.copy(q);
     bone('hips').position.fromArray(p.hips);
+    for (const name of ['hips', 'neck', 'clavicleL', 'clavicleR'] as const) {
+      const angles = p.angles?.[name];
+      if (angles) bone(name).quaternion.premultiply(rotation(angles));
+    }
     for (const key of ['head', 'chest'] as const) {
       const [x, y, z] = p[key].map(MathUtils.degToRad);
       bone(key).rotation.set(x, y, z, 'YXZ');
@@ -210,13 +257,13 @@ export function createRig(model: Object3D) {
         const local = (v: XYZ) =>
           parent.worldToLocal(root.localToWorld(new Vector3(...v)));
         solve(upper, bone(mid), bone(end), local(p[end]), local(p[mid]));
-        if (!arm) {
+        const angles = p.angles?.[end];
+        const reference = bind.get(end);
+        if (reference && (!arm || angles)) {
           const q = bone(mid).getWorldQuaternion(new Quaternion()).invert();
-          bone(end).quaternion.copy(
-            q
-              .multiply(root.getWorldQuaternion(new Quaternion()))
-              .multiply(feet[side === 'L' ? 0 : 1]),
-          );
+          q.multiply(root.getWorldQuaternion(new Quaternion()));
+          if (angles) q.multiply(rotation(angles));
+          bone(end).quaternion.copy(q.multiply(reference));
         }
       }
       const hand = bone(`hand${side}`);

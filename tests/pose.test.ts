@@ -4,6 +4,34 @@ import { Bone, Group, Vector3 } from 'three';
 import { createRig, poses, relaxed } from '../src/pose';
 import { initial, valid } from '../src/scene';
 
+test('articulation changes orientation without moving targets or leaking into legacy poses', () => {
+  const root = rig();
+  const apply = createRig(root);
+  const legacy = poses.Reaching;
+  const point = (name: string) =>
+    root.getObjectByName(name)?.getWorldPosition(new Vector3()) as Vector3;
+  apply(legacy);
+  const joints = ['toeL', 'index1R', 'upperArmL', 'thighL', 'head'];
+  const rest = joints.map(point);
+  const wrist = point('handR');
+  const angles = {
+    footL: [0, 12, 0],
+    handR: [12, 0, 0],
+    clavicleL: [0, 0, 5],
+    hips: [0, 9, 0],
+    neck: [6, 0, 0],
+  } as const;
+  apply({ ...legacy, angles });
+  for (const [i, name] of joints.entries())
+    expect(point(name).distanceTo(rest[i])).toBeGreaterThan(0.001);
+  expect(point('handR').distanceTo(wrist)).toBeLessThan(0.001);
+  apply(legacy);
+  expect(joints.map(point)).toEqual(rest);
+  expect(
+    valid({ ...initial(), pose: { ...legacy, angles: { neck: [0, NaN, 0] } } }),
+  ).toBe(false);
+});
+
 test('presets solve from rest, including after unreachable targets', () => {
   const root = rig();
   const apply = createRig(root);
