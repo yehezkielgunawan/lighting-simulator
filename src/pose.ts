@@ -1,4 +1,4 @@
-import { MathUtils, type Object3D, Quaternion, Vector3 } from 'three';
+import { Euler, MathUtils, type Object3D, Quaternion, Vector3 } from 'three';
 
 type XYZ = [number, number, number];
 export const handles = [
@@ -15,7 +15,24 @@ export const handles = [
   'chest',
 ] as const;
 export type Handle = (typeof handles)[number];
-export type Pose = Record<Handle, XYZ> & { curlL: number; curlR: number };
+const articulated = [
+  'hips',
+  'neck',
+  'clavicleL',
+  'clavicleR',
+  'handL',
+  'handR',
+  'footL',
+  'footR',
+] as const;
+type Angles = Partial<
+  Record<(typeof articulated)[number], readonly [number, number, number]>
+>;
+export type Pose = Record<Handle, XYZ> & {
+  curlL: number;
+  curlR: number;
+  angles?: Angles;
+};
 
 // Model-space targets in metres. Elbows and knees are pole points;
 // head and chest are XYZ angles in degrees.
@@ -36,6 +53,29 @@ const standing: Pose = {
 };
 export const relaxed: Pose = {
   ...standing,
+  hips: [-0.014, 0.846, 0],
+  footR: [-0.103, 0.137, -0.012],
+  footL: [0.253, 0.137, 0.025],
+  shinL: [0.21, 0.51, 0.32],
+  shinR: [-0.145, 0.54, 0.31],
+  handR: [-0.222, 0.827, 0.025],
+  handL: [0.192, 0.821, 0.03],
+  forearmL: [0.152, 1, -0.26],
+  forearmR: [-0.175, 1, -0.26],
+  head: [-5, -8, 1],
+  chest: [0, 1, 4],
+  angles: {
+    hips: [0, -4, -4],
+    clavicleL: [0, 0, -3],
+    clavicleR: [0, 0, 3],
+    footL: [0, 10, 0],
+    footR: [0, -12, 0],
+    handL: [0, 0, -2],
+    handR: [0, 0, 2],
+  },
+};
+const extendedArm: Pose = {
+  ...standing,
   handR: [-0.455, 1.055, 0.105],
   forearmR: [-0.31, 0.93, -0.12],
   handL: [0.23, 0.86, 0.035],
@@ -43,6 +83,102 @@ export const relaxed: Pose = {
 };
 export const poses: Record<string, Pose> = {
   Relaxed: relaxed,
+  Walking: {
+    ...standing,
+    hips: [0, 0.853, 0],
+    footR: [-0.018, 0.137, 0.145],
+    footL: [0.027, 0.16, -0.17],
+    handR: [-0.216, 0.847, -0.06],
+    handL: [0.214, 0.855, 0.099],
+    forearmL: [0.17, 1, -0.26],
+    forearmR: [-0.17, 1, -0.26],
+    chest: [2, -13, 2],
+    head: [0, 14, -2],
+    angles: {
+      hips: [0, 7, -2],
+      footL: [12, 0, 0],
+      handL: [-5, 0, 5],
+      handR: [4, 0, -3],
+    },
+  },
+  'Looking Back': {
+    ...standing,
+    hips: [-0.009, 0.857, 0],
+    chest: [0, 29, 0],
+    head: [3, 58, 1],
+    footL: [-0.13, 0.137, 0.05],
+    footR: [0.16, 0.137, -0.005],
+    shinL: [-0.34, 0.54, -0.07],
+    shinR: [-0.19, 0.54, -0.24],
+    handL: [-0.158, 0.856, 0.159],
+    handR: [0.065, 0.854, -0.195],
+    forearmL: [0.09, 1.04, 0.17],
+    forearmR: [0.19, 1.04, -0.12],
+    angles: {
+      hips: [0, -128, 0],
+      neck: [1, 20, 0],
+      footL: [0, -98, 0],
+      footR: [0, -129, 0],
+      handL: [0, -89, -6],
+      handR: [0, -99, 0],
+    },
+  },
+  'Hands Clasped': {
+    ...standing,
+    head: [5, -8, 5],
+    handL: [0.083, 0.937, 0.155],
+    handR: [-0.083, 0.939, 0.174],
+    forearmL: [0.228, 1, -0.11],
+    forearmR: [-0.228, 1, -0.11],
+    angles: {
+      clavicleL: [0, -8, -3],
+      clavicleR: [0, 8, 3],
+      handL: [0, -18, -35],
+      handR: [0, 18, 35],
+    },
+    curlL: 0.42,
+    curlR: 0.42,
+  },
+  Contemplation: {
+    ...standing,
+    hips: [0.025, 0.859, 0],
+    head: [7, 11, 7],
+    chest: [-3, -10, 4],
+    handR: [-0.145, 1.233, 0.143],
+    forearmR: [-0.23, 0.95, 0.18],
+    handL: [0.216, 0.853, 0.043],
+    footL: [0.048, 0.137, 0.09],
+    footR: [-0.07, 0.137, -0.08],
+    angles: {
+      hips: [0, -7, 0],
+      clavicleR: [0, 13, -6],
+      handL: [0, 0, 3],
+      handR: [0, 10, 110],
+    },
+  },
+  'Three-Quarter': {
+    ...standing,
+    hips: [0.029, 0.863, 0],
+    head: [1, 28, 0],
+    chest: [1, 9, 3],
+    footL: [0.092, 0.137, 0.071],
+    footR: [-0.055, 0.137, -0.08],
+    shinL: [-0.16, 0.54, 0.31],
+    shinR: [-0.28, 0.52, 0.21],
+    handL: [0.056, 0.924, 0.198],
+    handR: [-0.17, 0.85, -0.025],
+    forearmL: [0.29, 1.04, -0.09],
+    forearmR: [-0.11, 1, -0.25],
+    angles: {
+      hips: [0, -45, -2],
+      neck: [0, 4, 0],
+      footL: [0, -37, 0],
+      footR: [0, -46, 0],
+      handL: [0, -35, -21],
+      handR: [0, -28, -5],
+    },
+  },
+  'Extended Arm': extendedArm,
   Reaching: {
     ...standing,
     handL: [0.32, 1.29, 0.12],
@@ -58,19 +194,6 @@ export const poses: Record<string, Pose> = {
     handR: [-0.037, 0.91, -0.16],
     head: [4, 12, -7],
   },
-  'Looking Back': {
-    ...standing,
-    chest: [0, -36, 3],
-    head: [0, -57, 0],
-    handL: [0.14, 0.86, 0.105],
-    handR: [-0.17, 0.84, -0.075],
-  },
-  Contemplation: {
-    ...standing,
-    head: [17, 10, 4],
-    handL: [0.035, 1.17, 0.155],
-    curlL: 0.3,
-  },
   'Holding Arm': {
     ...standing,
     handR: [0.136, 1.04, 0.106],
@@ -78,15 +201,6 @@ export const poses: Record<string, Pose> = {
     handL: [0.16, 0.84, 0.072],
     curlR: 0.46,
     head: [7, -13, 4],
-  },
-  Walking: {
-    ...standing,
-    hips: [0, 0.835, 0],
-    footL: [0.045, 0.137, 0.19],
-    footR: [-0.045, 0.155, -0.21],
-    handR: [-0.16, 0.9, 0.195],
-    handL: [0.16, 0.89, -0.17],
-    chest: [0, 11, 0],
   },
   Weightless: {
     ...standing,
@@ -114,6 +228,17 @@ export function validPose(value: unknown): value is Pose {
   const p = value as Pose;
   return (
     !!p &&
+    (p.angles === undefined ||
+      (p.angles !== null &&
+        typeof p.angles === 'object' &&
+        !Array.isArray(p.angles) &&
+        Object.entries(p.angles).every(
+          ([key, v]) =>
+            articulated.some((k) => k === key) &&
+            Array.isArray(v) &&
+            v.length === 3 &&
+            v.every((n) => Number.isFinite(n) && Math.abs(n) <= 180),
+        ))) &&
     handles.every(
       (k) =>
         Array.isArray(p[k]) &&
@@ -186,14 +311,33 @@ export function createRig(model: Object3D) {
     b,
     q: b.quaternion.clone(),
   }));
-  const feet = ['L', 'R'].map((side) =>
-    bone(`foot${side}`)
-      .getWorldQuaternion(new Quaternion())
-      .premultiply(root.getWorldQuaternion(new Quaternion()).invert()),
+  // End orientations are relative to the bind pose in model space, so
+  // elbow bends and the user's view rotation cannot twist a planted hand.
+  const bind = new Map(
+    ['footL', 'footR', 'handL', 'handR'].map((name) => [
+      name,
+      bone(name)
+        .getWorldQuaternion(new Quaternion())
+        .premultiply(root.getWorldQuaternion(new Quaternion()).invert()),
+    ]),
   );
+  function rotation([x, y, z]: readonly number[]) {
+    return new Quaternion().setFromEuler(
+      new Euler(
+        MathUtils.degToRad(x),
+        MathUtils.degToRad(y),
+        MathUtils.degToRad(z),
+        'YXZ',
+      ),
+    );
+  }
   return (p: Pose) => {
     for (const { b, q } of rest) b.quaternion.copy(q);
     bone('hips').position.fromArray(p.hips);
+    for (const name of ['hips', 'neck', 'clavicleL', 'clavicleR'] as const) {
+      const angles = p.angles?.[name];
+      if (angles) bone(name).quaternion.premultiply(rotation(angles));
+    }
     for (const key of ['head', 'chest'] as const) {
       const [x, y, z] = p[key].map(MathUtils.degToRad);
       bone(key).rotation.set(x, y, z, 'YXZ');
@@ -210,13 +354,13 @@ export function createRig(model: Object3D) {
         const local = (v: XYZ) =>
           parent.worldToLocal(root.localToWorld(new Vector3(...v)));
         solve(upper, bone(mid), bone(end), local(p[end]), local(p[mid]));
-        if (!arm) {
+        const angles = p.angles?.[end];
+        const reference = bind.get(end);
+        if (reference && (!arm || angles)) {
           const q = bone(mid).getWorldQuaternion(new Quaternion()).invert();
-          bone(end).quaternion.copy(
-            q
-              .multiply(root.getWorldQuaternion(new Quaternion()))
-              .multiply(feet[side === 'L' ? 0 : 1]),
-          );
+          q.multiply(root.getWorldQuaternion(new Quaternion()));
+          if (angles) q.multiply(rotation(angles));
+          bone(end).quaternion.copy(q.multiply(reference));
         }
       }
       const hand = bone(`hand${side}`);

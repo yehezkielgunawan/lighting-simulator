@@ -66,9 +66,12 @@ export function startDrag(
       if (options.lock) {
         // Keep both ankles within the leg's reach when shifting weight.
         for (const side of ['L', 'R'] as const) {
-          const center = new Vector3(...pose[`foot${side}`]).sub(
-            new Vector3(side === 'L' ? 0.057 : -0.057, 0.02, -0.008),
-          );
+          const thigh = model.getObjectByName(`thigh${side}`);
+          if (!thigh) continue;
+          const offset = root
+            .worldToLocal(thigh.getWorldPosition(new Vector3()))
+            .sub(joint.position);
+          const center = new Vector3(...pose[`foot${side}`]).sub(offset);
           target.sub(center).clampLength(0, 0.7558).add(center);
         }
       }
