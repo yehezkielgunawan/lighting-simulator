@@ -1,5 +1,5 @@
-import { useRef } from 'preact/hooks';
-import { type Handle, handles, type Pose } from './pose';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { type Handle, handles, type Pose, poses, relaxed } from './pose';
 import type { Options } from './poseControls';
 
 const names: Record<Handle, string> = {
@@ -84,7 +84,13 @@ export function PoseHandles({
   );
 }
 
+type Entry = { name: string; pose: Pose };
+const builtIn = Object.entries(poses).map(([name, pose]) => ({ name, pose }));
 export function PoseMenu({
+  library,
+  save,
+  select,
+  images,
   pose,
   editing,
   toggleEdit,
@@ -93,65 +99,134 @@ export function PoseMenu({
   change,
   end,
 }: Editor & {
+  library: Entry[];
+  save: (next: Entry[]) => Promise<boolean>;
+  select: (pose: Pose) => void;
+  images?: (poses: Pose[]) => string[];
   pose: Pose;
   editing: boolean;
   toggleEdit: () => void;
   options: Options;
   setOptions: (o: Options) => void;
 }) {
+  const [mine, setMine] = useState(false);
+  const [thumbs, setThumbs] = useState<string[]>([]);
+  const entries = mine ? library : builtIn;
+  useLayoutEffect(() => {
+    setThumbs(images?.(entries.map((e) => e.pose)) ?? []);
+  }, [entries, images]);
+  async function saveAs() {
+    const name = prompt('Pose name')?.trim();
+    if (!name) return;
+    if (library.some((e) => e.name === name) && !confirm(`Replace “${name}”?`))
+      return;
+    if (await save([{ name, pose }, ...library.filter((e) => e.name !== name)]))
+      setMine(true);
+  }
   return (
-    <div class="popover subjects pose-panel">
+    <div class="popover pose-panel">
       <button type="button" class="primary" onClick={toggleEdit}>
         {editing ? 'Finish editing' : 'Edit Pose'}
       </button>
-      <p>
-        Drag joints to pose. Drag the background to rotate. Shift-drag for depth
-        or tilt.
-      </p>
-      {(['lock', 'mirror', 'limits'] as const).map((key) => (
-        <label key={key}>
-          <input
-            type="checkbox"
-            checked={options[key]}
-            onChange={() => setOptions({ ...options, [key]: !options[key] })}
-          />
-          {
+      <div class="pose-row">
+        <button type="button" onClick={() => select(relaxed)}>
+          Reset Pose
+        </button>
+        <button type="button" onClick={saveAs}>
+          Save As…
+        </button>
+      </div>
+      <div class="pose-row">
+        <button
+          type="button"
+          aria-pressed={!mine}
+          onClick={() => setMine(false)}
+        >
+          Presets
+        </button>
+        <button type="button" aria-pressed={mine} onClick={() => setMine(true)}>
+          My Poses
+        </button>
+      </div>
+      {!entries.length && <p>Use Save As… to keep your current pose here.</p>}
+      <div class="pose-grid">
+        {entries.map((entry, i) => (
+          <div key={entry.name}>
+            <button
+              type="button"
+              onClick={() => select(entry.pose)}
+              aria-pressed={JSON.stringify(entry.pose) === JSON.stringify(pose)}
+            >
+              {thumbs[i] && <img src={thumbs[i]} alt="" />}
+              {entry.name}
+            </button>
+            {mine && (
+              <button
+                class="remove-pose"
+                type="button"
+                aria-label={`Delete ${entry.name}`}
+                onClick={() => {
+                  if (confirm(`Delete “${entry.name}”?`))
+                    save(library.filter((e) => e !== entry));
+                }}
+              >
+                ×
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+      <details open={editing}>
+        <summary>Pose controls</summary>
+        <p>
+          Drag joints to pose. Drag the background to rotate. Shift-drag for
+          depth or tilt.
+        </p>
+        {(['lock', 'mirror', 'limits'] as const).map((key) => (
+          <label key={key}>
+            <input
+              type="checkbox"
+              checked={options[key]}
+              onChange={() => setOptions({ ...options, [key]: !options[key] })}
+            />
             {
-              lock: 'Lock feet on hip moves',
-              mirror: 'Mirror limbs',
-              limits: 'Limit head & torso',
-            }[key]
-          }
-        </label>
-      ))}
-      {(['L', 'R'] as const).map((side) => (
-        <label key={side}>
-          {side === 'L' ? 'Left' : 'Right'} grip
-          <input
-            type="range"
-            min="0"
-            max="1"
-            step=".01"
-            value={pose[`curl${side}`]}
-            style={{ '--progress': `${pose[`curl${side}`] * 100}%` }}
-            onInput={(e) => {
-              const value = e.currentTarget.valueAsNumber;
-              change(
-                {
-                  ...pose,
-                  ...(options.mirror
-                    ? { curlL: value, curlR: value }
-                    : { [`curl${side}`]: value }),
-                },
-                `grip${side}`,
-              );
-            }}
-            onChange={end}
-            onPointerUp={end}
-            onBlur={end}
-          />
-        </label>
-      ))}
+              {
+                lock: 'Lock feet on hip moves',
+                mirror: 'Mirror limbs',
+                limits: 'Limit head & torso',
+              }[key]
+            }
+          </label>
+        ))}
+        {(['L', 'R'] as const).map((side) => (
+          <label key={side}>
+            {side === 'L' ? 'Left' : 'Right'} grip
+            <input
+              type="range"
+              min="0"
+              max="1"
+              step=".01"
+              value={pose[`curl${side}`]}
+              style={{ '--progress': `${pose[`curl${side}`] * 100}%` }}
+              onInput={(e) => {
+                const value = e.currentTarget.valueAsNumber;
+                change(
+                  {
+                    ...pose,
+                    ...(options.mirror
+                      ? { curlL: value, curlR: value }
+                      : { [`curl${side}`]: value }),
+                  },
+                  `grip${side}`,
+                );
+              }}
+              onChange={end}
+              onPointerUp={end}
+              onBlur={end}
+            />
+          </label>
+        ))}
+      </details>
     </div>
   );
 }

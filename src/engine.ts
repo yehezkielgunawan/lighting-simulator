@@ -298,6 +298,7 @@ export function createEngine(canvas: HTMLCanvasElement, events: Events) {
     portrait(w, h);
   }
   const gallery = new Map<string, string[]>();
+  const thumbnails = new WeakMap<Pose, string>();
   function replace(next: T.Group, name: string) {
     if (dead) {
       dispose(next);
@@ -459,6 +460,31 @@ export function createEngine(canvas: HTMLCanvasElement, events: Events) {
   );
   return {
     replace,
+    poseImages(poses: Pose[]) {
+      if (!applyPose) return [];
+      const base = initial();
+      base.subject = rei;
+      base.camera.ratio = '4:5';
+      base.rotation = -18;
+      let changed = false;
+      try {
+        return poses.map((pose) => {
+          const cached = thumbnails.get(pose);
+          if (cached) return cached;
+          changed = true;
+          configure({ ...applyPreset(base, presets[1]), pose });
+          capture(160, 200);
+          const url = canvas.toDataURL('image/webp', 0.86);
+          thumbnails.set(pose, url);
+          return url;
+        });
+      } finally {
+        if (changed) {
+          configure(view.config);
+          resize();
+        }
+      }
+    },
     dragJoint(key: Handle, options: Options) {
       if (model && applyPose && currentPose)
         return startDrag(model, camera, canvas, currentPose, key, options);

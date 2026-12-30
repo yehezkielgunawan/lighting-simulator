@@ -27,7 +27,8 @@ test('presets solve from rest, including after unreachable targets', () => {
 
 test('legacy scenes load but malformed joint targets are rejected', () => {
   expect(valid(initial())).toBe(true);
-  expect(valid({ ...initial(), ...{ pose: { handL: [NaN] } } })).toBe(false);
+  expect(valid({ ...initial(), pose: { handL: [NaN] } })).toBe(false);
+  expect(valid({ ...initial(), pose: { ...relaxed, curlR: 1.1 } })).toBe(false);
 });
 
 // Exercise the shipped bone hierarchy without needing an image decoder.

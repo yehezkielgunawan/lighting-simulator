@@ -30,7 +30,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Inspector, Select } from './Controls';
 import { createEngine } from './engine';
 import { PoseHandles, PoseMenu } from './PoseMenu';
-import { type Pose, relaxed } from './pose';
+import { type Pose, relaxed, validPose } from './pose';
 import {
   applyPreset,
   builtIns,
@@ -74,6 +74,7 @@ function App() {
   const [message, notify] = useState('');
   const [error, setError] = useState('');
   const [saved, setSaved] = useState<Preset[]>([]);
+  const [library, setLibrary] = useState<{ name: string; pose: Pose }[]>([]);
   const [models, setModels] = useState<string[]>([]);
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -137,11 +138,18 @@ function App() {
           return;
         }
         db.current = connection;
-        const [last, custom, keys] = await Promise.all([
+        const [last, custom, keys, poses] = await Promise.all([
           connection.get('sessions', 'last'),
           connection.getAll('presets'),
           connection.getAllKeys('models'),
+          connection.get('sessions', 'rei-poses'),
         ]);
+        if (Array.isArray(poses))
+          setLibrary(
+            poses.filter(
+              (p) => typeof p?.name === 'string' && validPose(p.pose),
+            ),
+          );
         setModels(keys.map(String));
         setSaved(
           custom.filter(valid).map((x) => ({
@@ -489,7 +497,7 @@ function App() {
           </button>
           {menu === 'subject' && picker}
         </div>
-        {canPose && !busy && !focus && (
+        {canPose && loaded.current === rei && !busy && !focus && (
           <div class="pose-menu">
             <button
               type="button"
@@ -513,6 +521,23 @@ function App() {
             )}
             {menu === 'pose' && (
               <PoseMenu
+                library={library}
+                images={engine.current?.poseImages}
+                save={async (next) => {
+                  try {
+                    if (!db.current) throw Error();
+                    await db.current.put('sessions', next, 'rei-poses');
+                    setLibrary(next);
+                    return true;
+                  } catch {
+                    storageError();
+                    return false;
+                  }
+                }}
+                select={(pose) => {
+                  changePose(pose);
+                  setMenu('');
+                }}
                 pose={s.pose ?? relaxed}
                 editing={posing}
                 toggleEdit={() => {

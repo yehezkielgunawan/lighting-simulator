@@ -144,7 +144,10 @@ const hex = (x: string) => /^#[\da-f]{6}$/i.test(x);
 const range = (n: number, min: number, max: number) =>
   Number.isFinite(n) && n >= min && n <= max;
 export function valid(
-  s: Omit<SceneConfig, 'environment'> & { environment?: unknown },
+  s: Omit<SceneConfig, 'environment' | 'pose'> & {
+    environment?: unknown;
+    pose?: unknown;
+  },
 ) {
   return (
     !!s &&
