@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createLimbo } from './environment';
+import { createRig, type Pose, relaxed } from './pose';
 import {
   applyPreset,
   builtIns,
@@ -15,6 +16,7 @@ import {
   polar,
   position,
   presets,
+  rei,
   type SceneConfig,
 } from './scene';
 import { dispose, subject } from './subjects';
@@ -148,6 +150,8 @@ export function createEngine(canvas: HTMLCanvasElement, events: Events) {
   const ambient = new T.AmbientLight(0xffffff, 0.045);
   scene.add(ambient);
   let model: T.Group | undefined;
+  let applyPose: ReturnType<typeof createRig> | undefined;
+  let currentPose: Pose | undefined;
   let view: View = {
     config: initial(),
     studio: false,
@@ -162,6 +166,11 @@ export function createEngine(canvas: HTMLCanvasElement, events: Events) {
     dead = false;
   function configure(s: SceneConfig) {
     if (model) model.rotation.y = T.MathUtils.degToRad(s.rotation);
+    const pose = s.pose ?? relaxed;
+    if (applyPose && currentPose !== pose) {
+      applyPose(pose);
+      currentPose = pose;
+    }
     const [x, y] = dimensions(s.camera.ratio);
     camera.aspect = x / y;
     camera.setFocalLength(s.camera.focal);
@@ -295,7 +304,10 @@ export function createEngine(canvas: HTMLCanvasElement, events: Events) {
       dispose(model);
     }
     model = next;
+    applyPose = name === rei ? createRig(model) : undefined;
+    currentPose = undefined;
     scene.add(model);
+    model.updateMatrixWorld(true);
     limbo.setFloorHeight(new T.Box3().setFromObject(model, true).min.y);
     let thumbs = gallery.get(name);
     if (!thumbs) {
