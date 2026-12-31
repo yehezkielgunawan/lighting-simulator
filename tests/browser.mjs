@@ -170,7 +170,60 @@ try {
   await page.getByLabel('Framing').selectOption('Headshot');
   await shot('rei-head');
   await choose('Rei Ayanami — Longinus');
-  assert.equal(await button('Pose').count(), 0);
+  await button('Pose').click();
+  assert.equal(await page.locator('.pose-grid img').count(), 6);
+  assert.equal(await button('Sentinel').getAttribute('aria-pressed'), 'true');
+  await button('My Poses').click();
+  assert.equal(await button('Reach study').count(), 0);
+  await button('Presets').click();
+  for (const name of [
+    'Reverence',
+    'Guardian',
+    'Kneeling',
+    'Contemplation',
+    'Battle Ready',
+  ]) {
+    await button(name).click();
+    await shot(name);
+    await button('Pose').click();
+  }
+  await button('Reset Pose').click();
+  await button('Pose').click();
+  await page.getByLabel('Two-handed').check();
+  const spacing = page.getByLabel('Grip spacing');
+  await spacing.press('End');
+  assert.ok(
+    Number(await spacing.inputValue()) < 0.55,
+    'unreachable spacing is constrained',
+  );
+  await page.getByLabel('Primary grip').selectOption('L');
+  assert.equal(await page.getByLabel('Primary grip').inputValue(), 'L');
+  await button('Edit Pose').click();
+  for (const name of ['Move spear', 'Rotate spear']) {
+    const handle = button(name);
+    await handle.waitFor({ state: 'visible' });
+    const start = await handle.boundingBox();
+    await handle.press('ArrowRight');
+    await shot(name);
+    assert.ok((await handle.boundingBox()).x > start.x);
+    await page.getByTitle('Undo', { exact: true }).click();
+    await shot(`${name}-undo`);
+    assert.ok(Math.abs((await handle.boundingBox()).x - start.x) < 1);
+  }
+  await button('Done').click();
+  await button('Pose').click();
+  await page.getByLabel('Ground lock').uncheck();
+  page.once('dialog', (dialog) => dialog.accept('Spear study'));
+  await button('Save As…').click();
+  await button('Spear study').waitFor();
+  await button('Reset Pose').click();
+  await button('Pose').click();
+  await button('My Poses').click();
+  await button('Spear study').click();
+  await button('Pose').click();
+  assert.equal(await page.getByLabel('Ground lock').isChecked(), false);
+  assert.equal(await page.getByLabel('Primary grip').inputValue(), 'L');
+  await button('Reset Pose').click();
   await shot('longinus-full');
   if (process.env.SHOTS) {
     for (const ratio of ['1:1', '3:2', '16:9', '9:16', '4:5']) {

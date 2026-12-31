@@ -297,6 +297,21 @@ main .pose-grid .remove-pose {
 .pose-handles button:is(:hover, :focus-visible, :active)::after {
   background: var(--accent);
 }
+.pose-handles [data-joint="spear"]::after,
+.pose-handles [data-joint="rotateSpear"]::after {
+  background: #bf3449;
+  border-color: white;
+}
+.pose-handles [data-joint="rotateSpear"]::after {
+  border-radius: 2px;
+  transform: rotate(45deg);
+}
+.spear-controls {
+  margin: 10px 0 0;
+  border: 1px solid #ffffff25;
+  border-radius: 8px;
+  font-size: 12px;
+}
 .subject-menu button.glass {
   max-width: 200px;
   overflow: hidden;
@@ -350,6 +365,15 @@ select {
   width: 100%;
   opacity: 0;
   cursor: pointer;
+}
+.spear-controls select {
+  position: static;
+  opacity: 1;
+  margin-left: auto;
+  width: auto;
+  padding: 4px;
+  background: #303036;
+  border-radius: 4px;
 }
 aside {
   grid-area: side;

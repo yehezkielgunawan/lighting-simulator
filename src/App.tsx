@@ -26,9 +26,16 @@ import {
   UserRound,
   X,
 } from 'lucide-preact';
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'preact/hooks';
 import { Inspector, Select } from './Controls';
 import { createEngine } from './engine';
+import { longinusPoses } from './longinus';
 import { PoseHandles, PoseMenu } from './PoseMenu';
 import { type Pose, relaxed, validPose } from './pose';
 import {
@@ -45,7 +52,6 @@ import {
   type Preset,
   presets,
   ratios,
-  rei,
   type SceneConfig,
   valid,
 } from './scene';
@@ -63,7 +69,11 @@ function App() {
     lock: true,
     limits: true,
   });
-  const canPose = s.subject === rei && !studio;
+  const armed = s.subject === longinus;
+  const canPose = isRei(s.subject) && !studio;
+  const activePose = armed
+    ? (s.longinusPose ?? longinusPoses.Sentinel)
+    : (s.pose ?? relaxed);
   const [grid, setGrid] = useState(true);
   const [guides, setGuides] = useState(true);
   const [preview, setPreview] = useState(true);
@@ -75,6 +85,10 @@ function App() {
   const [error, setError] = useState('');
   const [saved, setSaved] = useState<Preset[]>([]);
   const [library, setLibrary] = useState<{ name: string; pose: Pose }[]>([]);
+  const visibleLibrary = useMemo(
+    () => library.filter((e) => !!e.pose.spear === armed),
+    [library, armed],
+  );
   const [models, setModels] = useState<string[]>([]);
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -89,7 +103,43 @@ function App() {
   const toggle = (name: string) => setMenu((m) => (m === name ? '' : name));
   const edit = (patch: Partial<SceneConfig>, group?: string) =>
     setScene(h.edit({ ...h.now, ...patch }, group));
-  const changePose = (pose: Pose, group?: string) => edit({ pose }, group);
+  const changePose = (pose: Pose, group?: string) => {
+    if (!armed) return edit({ pose }, group);
+    if (!pose.spear || !validPose(pose)) return;
+    if (engine.current?.reachable(pose))
+      return edit({ longinusPose: pose }, group);
+    // A new grip may put the opposite wrist out of range. Bring the
+    // shaft toward the body in small steps, leaving normal drags bounded.
+    const previous = activePose.spear;
+    const spear = pose.spear;
+    if (
+      previous &&
+      (previous.primary !== spear.primary ||
+        previous.two !== spear.two ||
+        previous.ground !== spear.ground)
+    ) {
+      for (let i = 1; i <= 20; i++) {
+        const t = i / 20;
+        const [x, y, z] = spear.position;
+        const candidate: Pose = {
+          ...pose,
+          spear: {
+            ...spear,
+            position: [
+              x * (1 - t),
+              y * (1 - t) + (pose.hips[1] + 0.3) * t,
+              z * (1 - t) + 0.24 * t,
+            ],
+            spacing: spear.spacing * (1 - t) + 0.12 * t,
+            tilt: spear.tilt * (1 - t),
+            depth: spear.depth * (1 - t),
+          },
+        };
+        if (engine.current?.reachable(candidate))
+          return edit({ longinusPose: candidate }, group);
+      }
+    }
+  };
   useEffect(() => {
     if (!canPose) setEditing(false);
   }, [canPose]);
@@ -480,6 +530,7 @@ function App() {
           {!studio && !focus && <div class="corners" />}
           {posing && (
             <PoseHandles
+              pose={activePose}
               start={(key) => engine.current?.dragJoint(key, options)}
               change={changePose}
               end={h.end}
@@ -497,7 +548,7 @@ function App() {
           </button>
           {menu === 'subject' && picker}
         </div>
-        {canPose && loaded.current === rei && !busy && !focus && (
+        {canPose && loaded.current === s.subject && !busy && !focus && (
           <div class="pose-menu">
             <button
               type="button"
@@ -521,13 +572,18 @@ function App() {
             )}
             {menu === 'pose' && (
               <PoseMenu
-                library={library}
+                key={s.subject}
+                library={visibleLibrary}
                 images={engine.current?.poseImages}
                 save={async (next) => {
                   try {
                     if (!db.current) throw Error();
-                    await db.current.put('sessions', next, 'rei-poses');
-                    setLibrary(next);
+                    const combined = [
+                      ...next,
+                      ...library.filter((e) => !!e.pose.spear !== armed),
+                    ];
+                    await db.current.put('sessions', combined, 'rei-poses');
+                    setLibrary(combined);
                     return true;
                   } catch {
                     storageError();
@@ -538,7 +594,7 @@ function App() {
                   changePose(pose);
                   setMenu('');
                 }}
-                pose={s.pose ?? relaxed}
+                pose={activePose}
                 editing={posing}
                 toggleEdit={() => {
                   setEditing(!posing);
