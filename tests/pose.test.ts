@@ -20,9 +20,11 @@ test('Longinus grips meet the shaft and planted tips stay on the floor', () => {
     'Battle Ready',
   ]);
   for (const [name, pose] of Object.entries(longinusPoses)) {
-    expect(valid({ ...initial(), pose })).toBe(true);
+    expect(valid({ ...initial(), longinusPose: pose })).toBe(true);
     const s = pose.spear;
     const { top, lower, tip } = shaft(s);
+    if (name === 'Reverence' || name === 'Contemplation')
+      expect(top.x).toBeLessThan(-0.14);
     if (s.ground) expect(tip.y).toBeCloseTo(0, 5);
     expect(apply(pose), name).toBe(true);
     expect(point('gripL').distanceTo(top), name).toBeLessThan(0.001);
@@ -38,6 +40,9 @@ test('Longinus grips meet the shaft and planted tips stay on the floor', () => {
       ).toBeLessThan(0.001);
   }
   const p = longinusPoses.Sentinel;
+  expect(apply({ ...p, spear: { ...p.spear, position: [2, 1, 0] } })).toBe(
+    false,
+  );
   apply(p);
   const grip = point('gripL');
   apply({ ...p, handL: [0.32, 0.95, 0.15] });
@@ -45,7 +50,7 @@ test('Longinus grips meet the shaft and planted tips stay on the floor', () => {
   expect(
     valid({
       ...initial(),
-      pose: { ...p, spear: { ...p.spear, spacing: NaN } },
+      longinusPose: { ...p, spear: { ...p.spear, spacing: NaN } },
     }),
   ).toBe(false);
 });
