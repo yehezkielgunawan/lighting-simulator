@@ -80,13 +80,13 @@ export function startDrag(
     if (key === 'spear' || key === 'rotateSpear') {
       const s = pose.spear;
       if (!s) return pose;
-      const { top, axis, tip } = shaft(s);
+      const { top, axis, tip, gripHeight } = shaft(s);
       if (key === 'spear') {
         if (s.ground) delta.y = 0;
         next.spear = { ...s, position: top.add(delta).toArray() };
       } else {
         const direction = axis
-          .multiplyScalar(s.ground ? 1.411 : 0.38)
+          .multiplyScalar(s.ground ? gripHeight + 0.38 : 0.38)
           .add(delta)
           .normalize();
         const tilt = MathUtils.clamp(
@@ -102,7 +102,7 @@ export function startDrag(
         const rotated = { ...s, tilt, depth: pitch };
         if (s.ground)
           rotated.position = tip
-            .addScaledVector(shaft(rotated).axis, 1.031)
+            .addScaledVector(shaft(rotated).axis, gripHeight)
             .toArray();
         next.spear = rotated;
       }

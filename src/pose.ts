@@ -417,6 +417,13 @@ export function createRig(model: Object3D) {
       for (const digit of ['index', 'middle', 'ring', 'little', 'thumb']) {
         for (let i = 1; i <= (digit === 'thumb' ? 2 : 3); i++) {
           const b = bone(`${digit}${i}${side}`);
+          // The Longinus left hand is already closed in the bind pose.
+          // Open the fingers on release, preserving the thumb's opposition.
+          if (s && side === 'L' && !s.two && s.primary === 'R') {
+            const release = digit === 'thumb' ? 0.22 : 0.82;
+            b.quaternion.slerp(new Quaternion(), release * (1 - p.curlL));
+            continue;
+          }
           const parent = b.parent;
           if (!parent) continue;
           const curlAxis =
@@ -441,7 +448,7 @@ export function createRig(model: Object3D) {
     }
     if (prop) {
       if (mount.parent !== root) root.add(mount);
-      mount.position.copy(prop.top);
+      mount.position.copy(prop.mount);
       mount.quaternion.copy(prop.rotation).multiply(mountBind);
     }
     return reachable;

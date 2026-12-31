@@ -201,8 +201,8 @@ export function createEngine(canvas: HTMLCanvasElement, events: Events) {
     if (root && pose.spear) {
       if (crop === 'Full body') {
         // Account for both forks and perspective in narrow portrait crops.
-        const { tip, top, axis } = shaft(pose.spear);
-        const fork = top.clone().addScaledVector(axis, 1.28);
+        const { tip, mount, axis } = shaft(pose.spear);
+        const fork = mount.addScaledVector(axis, 1.28);
         for (const point of [tip, fork]) {
           const { x, y, z } = root.localToWorld(point);
           const half = Math.max(
