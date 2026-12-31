@@ -16,7 +16,7 @@ In **Portrait → Rei Ayanami → Pose**, pick a starting pose or choose **Edit 
 
 Open **Pose controls** for mirroring, foot locking, rotation limits and grip. **Done** hides the handles; they never appear in PNG exports. **Save As…** keeps a copy in **My Poses** in this browser. Pilot is a seated pose without a seat or cockpit. Extreme adjustments can cause body parts to intersect.
 
-Run `pnpm run model:rei` to regenerate both GLBs from `assets/models/Rei_White_Rigged.glb` and `assets/models/Rei_Longinus.glb`. The generator shares duplicate PNGs within each model and keeps the original poses. Check the outputs with `pnpm run test:figure`. These are unofficial renditions. The character, costume and spear belong to their respective rights holders; the neutral scan's license does not cover them.
+Run `pnpm run model:rei` to regenerate both GLBs from `assets/models/Rei_White_Rigged.glb` and `assets/models/Rei_Longinus_Rigged.glb`. The generator shares duplicate PNGs within each model and keeps the original poses. Check the outputs with `pnpm run test:figure`. These are unofficial renditions. The character, costume and spear belong to their respective rights holders; the neutral scan's license does not cover them.
 
 The [aperture mark](public/logo.svg) and [horizontal wordmark](public/wordmark.svg) are designed for dark backgrounds. The [social card](public/og-image.png) is a static 1200 × 630 PNG from [Yehez Image Studio](https://og-image-rev.yehezgun.com/) with the Lumina icon. When refreshing it, use the title and description from `rsbuild.config.ts` and the published `https://lumina.yehezgun.com/icon-512.png` as the logo.
 
