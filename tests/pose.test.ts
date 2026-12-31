@@ -1,8 +1,54 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@rstest/core';
 import { Bone, Group, Vector3 } from 'three';
+import { longinusPoses } from '../src/longinus';
 import { createRig, poses, relaxed } from '../src/pose';
 import { initial, valid } from '../src/scene';
+import { shaft } from '../src/spear';
+
+test('Longinus grips meet the shaft and planted tips stay on the floor', () => {
+  const model = rig('rei-longinus');
+  const apply = createRig(model);
+  const point = (name: string) =>
+    model.getObjectByName(name)?.getWorldPosition(new Vector3()) as Vector3;
+  expect(Object.keys(longinusPoses)).toEqual([
+    'Sentinel',
+    'Reverence',
+    'Guardian',
+    'Kneeling',
+    'Contemplation',
+    'Battle Ready',
+  ]);
+  for (const [name, pose] of Object.entries(longinusPoses)) {
+    expect(valid({ ...initial(), pose })).toBe(true);
+    const s = pose.spear;
+    const { top, lower, tip } = shaft(s);
+    if (s.ground) expect(tip.y).toBeCloseTo(0, 5);
+    expect(apply(pose), name).toBe(true);
+    expect(point('gripL').distanceTo(top), name).toBeLessThan(0.001);
+    if (s.primary === 'R' || s.two)
+      expect(
+        point('gripR').distanceTo(s.primary === 'R' ? top : lower),
+        name,
+      ).toBeLessThan(0.001);
+    for (const foot of ['footR', 'footL'] as const)
+      expect(
+        point(foot).distanceTo(new Vector3(...pose[foot])),
+        name,
+      ).toBeLessThan(0.001);
+  }
+  const p = longinusPoses.Sentinel;
+  apply(p);
+  const grip = point('gripL');
+  apply({ ...p, handL: [0.32, 0.95, 0.15] });
+  expect(point('gripL').distanceTo(grip)).toBeLessThan(0.0001);
+  expect(
+    valid({
+      ...initial(),
+      pose: { ...p, spear: { ...p.spear, spacing: NaN } },
+    }),
+  ).toBe(false);
+});
 
 test('articulation changes orientation without moving targets or leaking into legacy poses', () => {
   const root = rig();
@@ -91,8 +137,8 @@ test('legacy scenes load but malformed joint targets are rejected', () => {
 });
 
 // Exercise the shipped bone hierarchy without needing an image decoder.
-function rig() {
-  const bytes = readFileSync('public/models/rei.glb');
+function rig(name = 'rei') {
+  const bytes = readFileSync(`public/models/${name}.glb`);
   const data = JSON.parse(
     bytes.subarray(20, 20 + bytes.readUInt32LE(12)).toString(),
   );

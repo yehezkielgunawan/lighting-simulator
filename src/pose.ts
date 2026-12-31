@@ -1,4 +1,5 @@
 import { Euler, MathUtils, type Object3D, Quaternion, Vector3 } from 'three';
+import { type Spear, shaft, validSpear } from './spear';
 
 type XYZ = [number, number, number];
 export const handles = [
@@ -29,6 +30,7 @@ type Angles = Partial<
   Record<(typeof articulated)[number], readonly [number, number, number]>
 >;
 export type Pose = Record<Handle, XYZ> & {
+  spear?: Spear;
   curlL: number;
   curlR: number;
   angles?: Angles;
@@ -228,6 +230,7 @@ export function validPose(value: unknown): value is Pose {
   const p = value as Pose;
   return (
     !!p &&
+    (p.spear === undefined || validSpear(p.spear)) &&
     (p.angles === undefined ||
       (p.angles !== null &&
         typeof p.angles === 'object' &&
@@ -331,7 +334,21 @@ export function createRig(model: Object3D) {
       ),
     );
   }
+  // All spear vertices are weighted to grip.L. Keep its bind orientation
+  // and palm offsets so either wrist can drive the same rigid prop.
+  const grips = {
+    L: bone('gripL').position.clone(),
+    R: bone('gripR').position.clone(),
+  };
+  const mount = bone('gripL');
+  const mountBind = root
+    .getWorldQuaternion(new Quaternion())
+    .invert()
+    .multiply(mount.getWorldQuaternion(new Quaternion()));
   return (p: Pose) => {
+    const s = p.spear;
+    const prop = s && shaft(s);
+    let reachable = true;
     for (const { b, q } of rest) b.quaternion.copy(q);
     bone('hips').position.fromArray(p.hips);
     for (const name of ['hips', 'neck', 'clavicleL', 'clavicleR'] as const) {
@@ -353,14 +370,44 @@ export function createRig(model: Object3D) {
         if (!parent) continue;
         const local = (v: XYZ) =>
           parent.worldToLocal(root.localToWorld(new Vector3(...v)));
-        solve(upper, bone(mid), bone(end), local(p[end]), local(p[mid]));
+        const held = arm && s && prop && (s.two || s.primary === side);
+        const wrist =
+          held && prop && s
+            ? prop.rotation
+                .clone()
+                .multiply(
+                  side === 'L'
+                    ? new Quaternion()
+                    : rotation([0, 0, -9]).multiply(rotation([-90, 0, 0])),
+                )
+                .multiply(bind.get(end) as Quaternion)
+            : undefined;
+        const target =
+          wrist && prop && s
+            ? (side === s.primary ? prop.top : prop.lower)
+                .clone()
+                .sub(grips[side].clone().applyQuaternion(wrist))
+                .toArray()
+            : p[end];
+        solve(upper, bone(mid), bone(end), local(target), local(p[mid]));
+        if (
+          wrist &&
+          root
+            .worldToLocal(bone(end).getWorldPosition(new Vector3()))
+            .distanceTo(new Vector3(...target)) > 0.001
+        )
+          reachable = false;
         const angles = p.angles?.[end];
         const reference = bind.get(end);
-        if (reference && (!arm || angles)) {
+        if (reference && (!arm || angles || wrist)) {
           const q = bone(mid).getWorldQuaternion(new Quaternion()).invert();
           q.multiply(root.getWorldQuaternion(new Quaternion()));
-          if (angles) q.multiply(rotation(angles));
-          bone(end).quaternion.copy(q.multiply(reference));
+          if (wrist) q.multiply(wrist);
+          else {
+            if (angles) q.multiply(rotation(angles));
+            q.multiply(reference);
+          }
+          bone(end).quaternion.copy(q);
         }
       }
       const hand = bone(`hand${side}`);
@@ -372,12 +419,17 @@ export function createRig(model: Object3D) {
           const b = bone(`${digit}${i}${side}`);
           const parent = b.parent;
           if (!parent) continue;
-          const local = axis
-            .clone()
-            .applyQuaternion(hand.getWorldQuaternion(new Quaternion()))
-            .applyQuaternion(
-              parent.getWorldQuaternion(new Quaternion()).invert(),
-            );
+          const curlAxis =
+            prop && s && side === 'R' && (s.primary === 'R' || s.two)
+              ? prop.axis
+                  .clone()
+                  .applyQuaternion(root.getWorldQuaternion(new Quaternion()))
+              : axis
+                  .clone()
+                  .applyQuaternion(hand.getWorldQuaternion(new Quaternion()));
+          const local = curlAxis.applyQuaternion(
+            parent.getWorldQuaternion(new Quaternion()).invert(),
+          );
           b.quaternion.premultiply(
             new Quaternion().setFromAxisAngle(
               local,
@@ -387,5 +439,11 @@ export function createRig(model: Object3D) {
         }
       }
     }
+    if (prop) {
+      if (mount.parent !== root) root.add(mount);
+      mount.position.copy(prop.top);
+      mount.quaternion.copy(prop.rotation).multiply(mountBind);
+    }
+    return reachable;
   };
 }
