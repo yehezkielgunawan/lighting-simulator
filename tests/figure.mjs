@@ -15,25 +15,26 @@ for (const armed of [false, true]) {
   test(`${path} preserves its authored pose, materials and textures`, async () => {
     const source = (
       await io.read(
-        `assets/models/Rei_${armed ? 'Longinus' : 'White_Rigged'}.glb`,
+        `assets/models/Rei_${armed ? 'Longinus' : 'White'}_Rigged.glb`,
       )
     ).getRoot();
     const bytes = await readFile(path);
     const root = (await io.readBinary(bytes)).getRoot();
     assert.ok(mesh(root, 'Portrait'));
     assert.equal(root.listAnimations().length, 0);
-    assert.equal(root.listSkins().length, armed ? 0 : 1);
-    if (!armed) {
+    assert.equal(root.listSkins().length, 1);
+    {
       const joints = root
         .listSkins()[0]
         .listJoints()
         .map((n) => n.getName());
       assert.equal(joints.length, 53);
+      assert.ok(joints.includes('grip.L') && joints.includes('grip.R'));
       assert.ok(joints.includes('hand.L') && joints.includes('foot.R'));
     }
     assert.equal(root.listTextures().length, 13);
-    // The articulated model also carries joint indices and vertex weights.
-    assert.ok(bytes.length < 8 * 1024 * 1024);
+    // Allow the eight additional skinned spear meshes in Longinus.
+    assert.ok(bytes.length < (armed ? 9 : 8) * 1024 * 1024);
     assert.equal(!!mesh(root, 'Longinus | Haft'), armed);
     assert.equal(!!mesh(root, 'Longinus | Lance.001'), armed);
     assert.equal(root.listMeshes().length, source.listMeshes().length);

@@ -1,8 +1,12 @@
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { type Handle, handles, type Pose, poses, relaxed } from './pose';
-import type { Options } from './poseControls';
+import { longinusPoses } from './longinus';
+import { type Pose, poses, relaxed } from './pose';
+import { type Control, controls, type Options } from './poseControls';
+import { type Spear, shaft } from './spear';
 
-const names: Record<Handle, string> = {
+const names: Record<Control, string> = {
+  spear: 'Move spear',
+  rotateSpear: 'Rotate spear',
   head: 'Head',
   hips: 'Hips',
   chest: 'Torso',
@@ -18,16 +22,17 @@ const names: Record<Handle, string> = {
 type Drag = (x: number, y: number, depth: boolean) => Pose;
 type Editor = { change: (pose: Pose, group?: string) => void; end: () => void };
 export function PoseHandles({
+  pose,
   start,
   change,
   end,
-}: Editor & { start: (key: Handle) => Drag | undefined }) {
+}: Editor & { pose: Pose; start: (key: Control) => Drag | undefined }) {
   const active = useRef<
     { move: Drag; x: number; y: number; id: number } | undefined
   >(undefined);
   return (
     <div class="pose-handles">
-      {handles.map((key) => (
+      {controls(pose).map((key) => (
         <button
           key={key}
           type="button"
@@ -86,6 +91,10 @@ export function PoseHandles({
 
 type Entry = { name: string; pose: Pose };
 const builtIn = Object.entries(poses).map(([name, pose]) => ({ name, pose }));
+const armed = Object.entries(longinusPoses).map(([name, pose]) => ({
+  name,
+  pose,
+}));
 export function PoseMenu({
   library,
   save,
@@ -111,7 +120,25 @@ export function PoseMenu({
 }) {
   const [mine, setMine] = useState(false);
   const [thumbs, setThumbs] = useState<string[]>([]);
-  const entries = mine ? library : builtIn;
+  const s = pose.spear;
+  const entries = mine ? library : s ? armed : builtIn;
+  function adjust(patch: Partial<Spear>, group?: string) {
+    if (!s) return;
+    const spear = { ...s, ...patch };
+    change(
+      {
+        ...pose,
+        spear,
+        curlR:
+          (s.two || s.primary === 'R') === (spear.two || spear.primary === 'R')
+            ? pose.curlR
+            : spear.two || spear.primary === 'R'
+              ? 0.87
+              : 0.1,
+      },
+      group,
+    );
+  }
   useLayoutEffect(() => {
     setThumbs(images?.(entries.map((e) => e.pose)) ?? []);
   }, [entries, images]);
@@ -129,7 +156,10 @@ export function PoseMenu({
         {editing ? 'Finish editing' : 'Edit Pose'}
       </button>
       <div class="pose-row">
-        <button type="button" onClick={() => select(relaxed)}>
+        <button
+          type="button"
+          onClick={() => select(s ? longinusPoses.Sentinel : relaxed)}
+        >
           Reset Pose
         </button>
         <button type="button" onClick={saveAs}>
@@ -176,6 +206,73 @@ export function PoseMenu({
           </div>
         ))}
       </div>
+      {s && (
+        <fieldset class="spear-controls">
+          <legend>Longinus</legend>
+          <label>
+            Primary grip
+            <select
+              value={s.primary}
+              onChange={(e) => {
+                const primary = e.currentTarget.value === 'R' ? 'R' : 'L';
+                e.currentTarget.value = s.primary;
+                adjust({ primary });
+              }}
+            >
+              <option value="R">Right</option>
+              <option value="L">Left</option>
+            </select>
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={s.two}
+              onChange={(e) => {
+                e.currentTarget.checked = s.two;
+                adjust({ two: !s.two });
+              }}
+            />
+            Two-handed
+          </label>
+          {s.two && (
+            <label>
+              Grip spacing
+              <input
+                type="range"
+                min=".10"
+                max=".55"
+                step=".005"
+                value={s.spacing}
+                style={{ '--progress': `${((s.spacing - 0.1) / 0.45) * 100}%` }}
+                onInput={(e) => {
+                  // Keep the last accepted value if IK rejects this edit.
+                  const spacing = e.currentTarget.valueAsNumber;
+                  e.currentTarget.valueAsNumber = s.spacing;
+                  adjust({ spacing }, 'spacing');
+                }}
+                onChange={end}
+                onBlur={end}
+                onPointerUp={end}
+              />
+            </label>
+          )}
+          <label>
+            <input
+              type="checkbox"
+              checked={s.ground}
+              onChange={(e) => {
+                e.currentTarget.checked = s.ground;
+                adjust({ ground: !s.ground, position: shaft(s).top.toArray() });
+              }}
+            />
+            Ground lock
+          </label>
+          <p>
+            Edit Pose: drag the red grip to move, or the diamond to rotate.
+            Shift-drag for depth.
+          </p>
+        </fieldset>
+      )}
       <details open={editing}>
         <summary>Pose controls</summary>
         <p>

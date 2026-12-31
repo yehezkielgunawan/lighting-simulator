@@ -1,9 +1,14 @@
 import * as T from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createLimbo } from './environment';
-import type { Handle } from './pose';
+import { longinusPoses } from './longinus';
 import { createRig, type Pose, relaxed } from './pose';
-import { type Options, projectHandles, startDrag } from './poseControls';
+import {
+  type Control,
+  type Options,
+  projectHandles,
+  startDrag,
+} from './poseControls';
 import {
   applyPreset,
   builtIns,
@@ -21,6 +26,7 @@ import {
   rei,
   type SceneConfig,
 } from './scene';
+import { shaft } from './spear';
 import { dispose, subject } from './subjects';
 
 export interface View {
@@ -155,6 +161,7 @@ export function createEngine(canvas: HTMLCanvasElement, events: Events) {
   let model: T.Group | undefined;
   let applyPose: ReturnType<typeof createRig> | undefined;
   let currentPose: Pose | undefined;
+  let armed = false;
   let view: View = {
     config: initial(),
     studio: false,
@@ -169,7 +176,9 @@ export function createEngine(canvas: HTMLCanvasElement, events: Events) {
     dead = false;
   function configure(s: SceneConfig) {
     if (model) model.rotation.y = T.MathUtils.degToRad(s.rotation);
-    const pose = s.pose ?? relaxed;
+    const pose = armed
+      ? (s.longinusPose ?? longinusPoses.Sentinel)
+      : (s.pose ?? relaxed);
     if (applyPose && currentPose !== pose) {
       applyPose(pose);
       currentPose = pose;
@@ -184,14 +193,36 @@ export function createEngine(canvas: HTMLCanvasElement, events: Events) {
         : isRei(s.subject)
           ? framing[crop]
           : undefined;
-    camera.position.set(
-      0,
-      frame?.center ?? -0.08,
-      (frame
-        ? (s.camera.focal / 35) * frame.height * Math.max(1, camera.aspect) +
-          0.05
-        : (s.camera.focal / 35) * 1.28 + 0.12) / s.camera.zoom,
-    );
+    let center = frame?.center ?? -0.08;
+    let distance = frame
+      ? (s.camera.focal / 35) * frame.height * Math.max(1, camera.aspect) + 0.05
+      : (s.camera.focal / 35) * 1.28 + 0.12;
+    const root = armed ? model?.getObjectByName('root') : undefined;
+    if (root && pose.spear) {
+      if (crop === 'Full body') {
+        // Account for both forks and perspective in narrow portrait crops.
+        const { tip, mount, axis } = shaft(pose.spear);
+        const fork = mount.addScaledVector(axis, 1.28);
+        for (const point of [tip, fork]) {
+          const { x, y, z } = root.localToWorld(point);
+          const half = Math.max(
+            Math.abs(x) / camera.aspect,
+            Math.abs(y - center),
+          );
+          distance = Math.max(
+            distance,
+            z +
+              (half + 0.065 / Math.min(1, camera.aspect)) /
+                Math.tan(T.MathUtils.degToRad(camera.fov / 2)),
+          );
+        }
+      } else {
+        center +=
+          root.localToWorld(new T.Vector3(0, pose.hips[1] - 0.84, 0)).y -
+          root.localToWorld(new T.Vector3()).y;
+      }
+    }
+    camera.position.set(0, center, distance / s.camera.zoom);
     camera.updateProjectionMatrix();
     limbo.group.visible = s.environment === 'limbo';
     grid.position.y = limbo.group.visible
@@ -251,7 +282,8 @@ export function createEngine(canvas: HTMLCanvasElement, events: Events) {
     renderer.setScissorTest(false);
     if (!view.studio) {
       portrait(width, height);
-      if (view.posing && applyPose) projectHandles(canvas, model, camera);
+      if (view.posing && applyPose)
+        projectHandles(canvas, model, camera, currentPose);
       return;
     }
     helpers.visible = true;
@@ -309,7 +341,8 @@ export function createEngine(canvas: HTMLCanvasElement, events: Events) {
       dispose(model);
     }
     model = next;
-    applyPose = name === rei ? createRig(model) : undefined;
+    armed = name === longinus;
+    applyPose = isRei(name) ? createRig(model) : undefined;
     currentPose = undefined;
     scene.add(model);
     model.updateMatrixWorld(true);
@@ -463,7 +496,7 @@ export function createEngine(canvas: HTMLCanvasElement, events: Events) {
     poseImages(poses: Pose[]) {
       if (!applyPose) return [];
       const base = initial();
-      base.subject = rei;
+      base.subject = armed ? longinus : rei;
       base.camera.ratio = '4:5';
       base.rotation = -18;
       let changed = false;
@@ -472,7 +505,10 @@ export function createEngine(canvas: HTMLCanvasElement, events: Events) {
           const cached = thumbnails.get(pose);
           if (cached) return cached;
           changed = true;
-          configure({ ...applyPreset(base, presets[1]), pose });
+          configure({
+            ...applyPreset(base, presets[1]),
+            [armed ? 'longinusPose' : 'pose']: pose,
+          });
           capture(160, 200);
           const url = canvas.toDataURL('image/webp', 0.86);
           thumbnails.set(pose, url);
@@ -485,7 +521,13 @@ export function createEngine(canvas: HTMLCanvasElement, events: Events) {
         }
       }
     },
-    dragJoint(key: Handle, options: Options) {
+    reachable(pose: Pose) {
+      if (!applyPose || !currentPose) return false;
+      const ok = applyPose(pose);
+      applyPose(currentPose);
+      return ok;
+    },
+    dragJoint(key: Control, options: Options) {
       if (model && applyPose && currentPose)
         return startDrag(model, camera, canvas, currentPose, key, options);
     },

@@ -28,4 +28,4 @@ async function prepare(source, output) {
 }
 
 await prepare('Rei_White_Rigged', 'rei');
-await prepare('Rei_Longinus', 'rei-longinus');
+await prepare('Rei_Longinus_Rigged', 'rei-longinus');

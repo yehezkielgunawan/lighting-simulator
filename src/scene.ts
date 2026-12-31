@@ -86,6 +86,7 @@ export const longinusFraming = {
 export type Environment = 'dark' | 'limbo';
 export interface SceneConfig {
   pose?: Pose;
+  longinusPose?: Pose;
   environment: Environment;
   subject: string;
   rotation: number;
@@ -151,7 +152,9 @@ export function valid(
 ) {
   return (
     !!s &&
-    (s.pose === undefined || validPose(s.pose)) &&
+    (s.pose === undefined || (validPose(s.pose) && !s.pose.spear)) &&
+    (s.longinusPose === undefined ||
+      (validPose(s.longinusPose) && !!s.longinusPose.spear)) &&
     (s.environment === undefined ||
       s.environment === 'dark' ||
       s.environment === 'limbo') &&

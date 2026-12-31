@@ -1,19 +1,43 @@
 import { type Camera, MathUtils, type Object3D, Vector3 } from 'three';
 import { type Handle, handles, type Pose } from './pose';
+import { shaft } from './spear';
+
+export type Control = Handle | 'spear' | 'rotateSpear';
+export function controls(p: Pose | undefined): readonly Control[] {
+  const s = p?.spear;
+  if (!s) return handles;
+  return [
+    ...handles.filter(
+      (k) => !k.startsWith('hand') || (!s.two && k !== `hand${s.primary}`),
+    ),
+    'spear',
+    'rotateSpear',
+  ];
+}
+function controlPoint(model: Object3D, key: Control, pose?: Pose) {
+  if ((key === 'spear' || key === 'rotateSpear') && pose?.spear) {
+    const { top, axis } = shaft(pose.spear);
+    return model
+      .getObjectByName('root')
+      ?.localToWorld(top.addScaledVector(axis, key === 'spear' ? 0 : 0.38));
+  }
+  return model.getObjectByName(key)?.getWorldPosition(new Vector3());
+}
 
 export type Options = { mirror: boolean; lock: boolean; limits: boolean };
 export function projectHandles(
   canvas: HTMLCanvasElement,
   model: Object3D,
   camera: Camera,
+  pose?: Pose,
 ) {
   const parent = canvas.parentElement;
   if (!parent) return;
-  for (const key of handles) {
+  for (const key of controls(pose)) {
     const el = parent.querySelector<HTMLElement>(`[data-joint="${key}"]`);
-    const bone = model.getObjectByName(key);
-    if (!el || !bone) continue;
-    const v = bone.getWorldPosition(new Vector3()).project(camera);
+    const point = controlPoint(model, key, pose);
+    if (!el || !point) continue;
+    const v = point.project(camera);
     el.style.left = `${50 * (1 + v.x)}%`;
     el.style.top = `${50 * (1 - v.y)}%`;
     el.style.visibility =
@@ -28,13 +52,12 @@ export function startDrag(
   camera: Camera,
   canvas: HTMLCanvasElement,
   pose: Pose,
-  key: Handle,
+  key: Control,
   options: Options,
 ) {
-  const root = model.getObjectByName('root'),
-    joint = model.getObjectByName(key);
-  if (!root || !joint) return;
-  const point = joint.getWorldPosition(new Vector3());
+  const root = model.getObjectByName('root');
+  const point = controlPoint(model, key, pose);
+  if (!root || !point) return;
   const origin = root.worldToLocal(point.clone());
   const ndc = point.project(camera);
   const { width, height } = canvas.getBoundingClientRect();
@@ -54,6 +77,37 @@ export function startDrag(
       .add(new Vector3((dx * 2) / width, (-dy * 2) / height, 0));
     const delta = root.worldToLocal(projected.unproject(camera)).sub(origin);
     if (depth) delta.set(0, 0, (-dy * 1.6) / height);
+    if (key === 'spear' || key === 'rotateSpear') {
+      const s = pose.spear;
+      if (!s) return pose;
+      const { top, axis, tip, gripHeight } = shaft(s);
+      if (key === 'spear') {
+        if (s.ground) delta.y = 0;
+        next.spear = { ...s, position: top.add(delta).toArray() };
+      } else {
+        const direction = axis
+          .multiplyScalar(s.ground ? gripHeight + 0.38 : 0.38)
+          .add(delta)
+          .normalize();
+        const tilt = MathUtils.clamp(
+          MathUtils.radToDeg(-Math.asin(direction.x)),
+          -85,
+          85,
+        );
+        const pitch = MathUtils.clamp(
+          MathUtils.radToDeg(Math.atan2(direction.z, direction.y)),
+          -70,
+          70,
+        );
+        const rotated = { ...s, tilt, depth: pitch };
+        if (s.ground)
+          rotated.position = tip
+            .addScaledVector(shaft(rotated).axis, gripHeight)
+            .toArray();
+        next.spear = rotated;
+      }
+      return next;
+    }
     const pole = key.startsWith('forearm') || key.startsWith('shin');
     const target = (pole ? new Vector3(...pose[key]) : origin.clone())
       .add(delta)
@@ -70,7 +124,7 @@ export function startDrag(
           if (!thigh) continue;
           const offset = root
             .worldToLocal(thigh.getWorldPosition(new Vector3()))
-            .sub(joint.position);
+            .sub(origin);
           const center = new Vector3(...pose[`foot${side}`]).sub(offset);
           target.sub(center).clampLength(0, 0.7558).add(center);
         }
